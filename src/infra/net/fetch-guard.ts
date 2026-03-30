@@ -1,7 +1,7 @@
 import type { Dispatcher } from "undici";
 import { logWarn } from "../../logger.js";
 import { buildTimeoutAbortSignal } from "../../utils/fetch-timeout.js";
-import { hasProxyEnvConfigured } from "./proxy-env.js";
+import { hasEnvHttpProxyConfigured, isHostExcludedByNoProxy } from "./proxy-env.js";
 import { retainSafeHeadersForCrossOriginRedirect as retainSafeRedirectHeaders } from "./redirect-headers.js";
 import {
   fetchWithRuntimeDispatcher,
@@ -9,6 +9,7 @@ import {
   type DispatcherAwareRequestInit,
 } from "./runtime-fetch.js";
 import {
+  assertHostnameAllowedByPolicy,
   closeDispatcher,
   createPinnedDispatcher,
   resolvePinnedHostnameWithPolicy,
@@ -313,8 +314,20 @@ export async function fetchWithSsrFGuard(params: GuardedFetchOptions): Promise<G
     try {
       assertExplicitProxySupportsPinnedDns(parsedUrl, params.dispatcherPolicy, params.pinDns);
       await assertExplicitProxyAllowed(params.dispatcherPolicy, params.lookupFn, params.policy);
+      const effectivePort =
+        Number.parseInt(parsedUrl.port, 10) || (parsedUrl.protocol === "https:" ? 443 : 80);
+      const protocol = parsedUrl.protocol === "https:" ? "https" : "http";
       const canUseTrustedEnvProxy =
-        mode === GUARDED_FETCH_MODE.TRUSTED_ENV_PROXY && hasProxyEnvConfigured();
+        mode === GUARDED_FETCH_MODE.TRUSTED_ENV_PROXY &&
+        hasEnvHttpProxyConfigured(protocol) &&
+        !isHostExcludedByNoProxy(parsedUrl.hostname, effectivePort);
+
+      // Trusted env-proxy and pinDns=false both skip DNS pinning, so keep the
+      // pre-DNS hostname policy checks that the pinned path would normally apply.
+      if (canUseTrustedEnvProxy || params.pinDns === false) {
+        assertHostnameAllowedByPolicy(parsedUrl.hostname, params.policy);
+      }
+
       if (canUseTrustedEnvProxy) {
         dispatcher = createHttp1EnvHttpProxyAgent();
       } else if (params.pinDns === false) {

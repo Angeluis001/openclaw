@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasEnvHttpProxyConfigured,
   hasProxyEnvConfigured,
+  isHostExcludedByNoProxy,
   resolveEnvHttpProxyUrl,
 } from "./proxy-env.js";
 
@@ -91,5 +92,54 @@ describe("resolveEnvHttpProxyUrl", () => {
   ])("$name", ({ protocol, env, expectedUrl, expectedConfigured }) => {
     expect(resolveEnvHttpProxyUrl(protocol, env)).toBe(expectedUrl);
     expect(hasEnvHttpProxyConfigured(protocol, env)).toBe(expectedConfigured);
+  });
+});
+
+describe("isHostExcludedByNoProxy", () => {
+  it.each([
+    {
+      name: "matches exact hostnames",
+      hostname: "example.com",
+      port: 443,
+      env: { NO_PROXY: "example.com" } as NodeJS.ProcessEnv,
+      expected: true,
+    },
+    {
+      name: "matches subdomains",
+      hostname: "api.example.com",
+      port: 443,
+      env: { NO_PROXY: ".example.com" } as NodeJS.ProcessEnv,
+      expected: true,
+    },
+    {
+      name: "matches exact wildcard entry",
+      hostname: "api.example.com",
+      port: 443,
+      env: { NO_PROXY: "*" } as NodeJS.ProcessEnv,
+      expected: true,
+    },
+    {
+      name: "does not trim wildcard entries",
+      hostname: "api.example.com",
+      port: 443,
+      env: { NO_PROXY: " * " } as NodeJS.ProcessEnv,
+      expected: false,
+    },
+    {
+      name: "respects matching ports",
+      hostname: "example.com",
+      port: 443,
+      env: { NO_PROXY: "example.com:443" } as NodeJS.ProcessEnv,
+      expected: true,
+    },
+    {
+      name: "ignores non-matching ports",
+      hostname: "example.com",
+      port: 8443,
+      env: { NO_PROXY: "example.com:443" } as NodeJS.ProcessEnv,
+      expected: false,
+    },
+  ])("$name", ({ hostname, port, env, expected }) => {
+    expect(isHostExcludedByNoProxy(hostname, port, env)).toBe(expected);
   });
 });
