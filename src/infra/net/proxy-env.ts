@@ -154,6 +154,5 @@ export function matchesNoProxy(targetUrl: string, env: NodeJS.ProcessEnv = proce
       return true;
     }
   }
-
   return false;
 }
