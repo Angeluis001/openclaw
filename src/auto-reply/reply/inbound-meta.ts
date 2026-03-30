@@ -130,6 +130,7 @@ export function buildInboundMetaSystemPrompt(
     schema: "openclaw.inbound_meta.v2",
     chat_id: normalizePromptMetadataString(ctx.OriginatingTo),
     account_id: normalizePromptMetadataString(ctx.AccountId),
+    sender_principal: normalizePromptMetadataString(ctx.TrustedSenderPrincipal),
     channel: channelValue,
     provider: normalizePromptMetadataString(ctx.Provider),
     surface: normalizePromptMetadataString(ctx.Surface),
