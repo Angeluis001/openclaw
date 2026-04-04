@@ -13,7 +13,7 @@ type WarnState = { warned: boolean };
 
 let defaultWarnState: WarnState = { warned: false };
 
-const DEFAULT_MODEL_ALIASES: Readonly<Record<string, string>> = {
+const _MODEL_ALIASES = {
   // Anthropic (pi-ai catalog uses "latest" ids without date suffix)
   opus: "anthropic/claude-opus-4-6",
   sonnet: "anthropic/claude-sonnet-4-6",
@@ -27,7 +27,16 @@ const DEFAULT_MODEL_ALIASES: Readonly<Record<string, string>> = {
   gemini: "google/gemini-3.1-pro-preview",
   "gemini-flash": "google/gemini-3-flash-preview",
   "gemini-flash-lite": "google/gemini-3.1-flash-lite-preview",
-};
+} as const;
+
+/**
+ * Returns the model alias map. Wrapped in a function so call sites
+ * evaluate it after full module initialization, avoiding TDZ from
+ * circular imports that reference this module early.
+ */
+function getModelAliases(): Readonly<Record<string, string>> {
+  return _MODEL_ALIASES;
+}
 
 const DEFAULT_MODEL_COST: ModelDefinitionConfig["cost"] = {
   input: 0,
@@ -256,7 +265,7 @@ export function applyModelDefaults(cfg: OpenClawConfig): OpenClawConfig {
     ...existingModels,
   };
 
-  for (const [alias, target] of Object.entries(DEFAULT_MODEL_ALIASES)) {
+  for (const [alias, target] of Object.entries(getModelAliases())) {
     const entry = nextModels[target];
     if (!entry) {
       continue;
