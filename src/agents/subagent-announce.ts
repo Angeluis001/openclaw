@@ -607,6 +607,7 @@ export async function runSubagentAnnounceFlow(params: {
       return true;
     }
     if (resolvedTarget.kind === "no-fallback") {
+      shouldDeleteChildSession = false;
       if (resolvedTarget.requesterIsInternal) {
         return false;
       }

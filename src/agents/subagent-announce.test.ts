@@ -528,7 +528,7 @@ describe("subagent announce seam flow", () => {
     });
   });
 
-  it("preserves delete cleanup when internal no-fallback routing cannot deliver", async () => {
+  it("keeps child session cleanup disabled when internal no-fallback routing cannot deliver", async () => {
     loadSessionStoreMock.mockImplementation(() => ({
       "agent:main:subagent:orchestrator": { sessionId: "" },
     }));
@@ -552,15 +552,6 @@ describe("subagent announce seam flow", () => {
 
     expect(didAnnounce).toBe(false);
     expect(agentSpy).not.toHaveBeenCalled();
-    expect(sessionsDeleteSpy).toHaveBeenCalledTimes(1);
-    expect(sessionsDeleteSpy).toHaveBeenCalledWith({
-      method: "sessions.delete",
-      params: {
-        key: "agent:main:subagent:worker",
-        deleteTranscript: true,
-        emitLifecycleHooks: false,
-      },
-      timeoutMs: 10_000,
-    });
+    expect(sessionsDeleteSpy).not.toHaveBeenCalled();
   });
 });
