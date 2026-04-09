@@ -5,11 +5,11 @@ import {
   type ProviderAuthMethodNonInteractiveContext,
 } from "openclaw/plugin-sdk/plugin-entry";
 import {
+  buildVllmProvider,
   VLLM_DEFAULT_API_KEY_ENV_VAR,
   VLLM_DEFAULT_BASE_URL,
   VLLM_MODEL_PLACEHOLDER,
   VLLM_PROVIDER_LABEL,
-  buildVllmProvider,
 } from "./api.js";
 
 const PROVIDER_ID = "vllm";
@@ -93,7 +93,7 @@ export default definePluginEntry({
         return (model, context, options) => {
           return streamSimple(model, context, {
             ...options,
-            apiKey: (options?.apiKey ?? apiKey) as any,
+            apiKey: (options?.apiKey ?? apiKey) as unknown as string,
           });
         };
       },

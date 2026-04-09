@@ -1,15 +1,18 @@
 {
   "name": "@openclaw/vllm-provider",
-  "version": "2026.3.30",
+  "version": "2026.4.10",
   "private": true,
   "description": "OpenClaw vLLM provider plugin",
   "type": "module",
+  "dependencies": {
+    "@mariozechner/pi-ai": "0.63.2"
+  },
+  "devDependencies": {
+    "@openclaw/plugin-sdk": "workspace:*"
+  },
   "openclaw": {
     "extensions": [
       "./index.ts"
     ]
-  },
-  "dependencies": {
-    "@mariozechner/pi-ai": "0.63.2"
   }
 }
