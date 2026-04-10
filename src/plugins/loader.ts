@@ -42,6 +42,7 @@ import {
 } from "./memory-embedding-providers.js";
 import {
   clearMemoryPluginState,
+  getMemoryCapabilityRegistration,
   getMemoryFlushPlanResolver,
   getMemoryPromptSectionBuilder,
   getMemoryRuntime,
@@ -148,6 +149,7 @@ export class PluginLoadReentryError extends Error {
 
 type CachedPluginState = {
   registry: PluginRegistry;
+  memoryCapability: ReturnType<typeof getMemoryCapabilityRegistration>;
   memoryCorpusSupplements: ReturnType<typeof listMemoryCorpusSupplements>;
   compactionProviders: ReturnType<typeof listRegisteredCompactionProviders>;
   memoryEmbeddingProviders: ReturnType<typeof listRegisteredMemoryEmbeddingProviders>;
@@ -305,6 +307,31 @@ function getCachedPluginRegistry(cacheKey: string): CachedPluginState | undefine
   registryCache.delete(cacheKey);
   registryCache.set(cacheKey, cached);
   return cached;
+}
+
+function restoreCachedPluginState(cached: CachedPluginState): void {
+  restoreRegisteredCompactionProviders(cached.compactionProviders);
+  restoreRegisteredMemoryEmbeddingProviders(cached.memoryEmbeddingProviders);
+  restoreMemoryPluginState({
+    capability: cached.memoryCapability,
+    corpusSupplements: cached.memoryCorpusSupplements,
+    promptBuilder: cached.memoryPromptBuilder,
+    promptSupplements: cached.memoryPromptSupplements,
+    flushPlanResolver: cached.memoryFlushPlanResolver,
+    runtime: cached.memoryRuntime,
+  });
+}
+
+function restoreActivePluginStateFromCache(): void {
+  const activeCacheKey = getActivePluginRegistryKey();
+  if (!activeCacheKey) {
+    return;
+  }
+  const cached = getCachedPluginRegistry(activeCacheKey);
+  if (!cached) {
+    return;
+  }
+  restoreCachedPluginState(cached);
 }
 
 function setCachedPluginRegistry(cacheKey: string, state: CachedPluginState): void {
@@ -542,12 +569,13 @@ function getCompatibleActivePluginRegistry(
 export function resolveRuntimePluginRegistry(
   options?: PluginLoadOptions,
 ): PluginRegistry | undefined {
-  if (!options || !hasExplicitCompatibilityInputs(options)) {
-    return getCompatibleActivePluginRegistry();
+  const activeRegistry = getCompatibleActivePluginRegistry(options ?? {});
+  if (activeRegistry) {
+    restoreActivePluginStateFromCache();
+    return activeRegistry;
   }
-  const compatible = getCompatibleActivePluginRegistry(options);
-  if (compatible) {
-    return compatible;
+  if (!options || !hasExplicitCompatibilityInputs(options)) {
+    return undefined;
   }
   // Helper/runtime callers should not recurse into the same snapshot load while
   // plugin registration is still in flight. Let direct loadOpenClawPlugins(...)
@@ -1106,15 +1134,7 @@ export function loadOpenClawPlugins(options: PluginLoadOptions = {}): PluginRegi
   if (cacheEnabled) {
     const cached = getCachedPluginRegistry(cacheKey);
     if (cached) {
-      restoreRegisteredCompactionProviders(cached.compactionProviders);
-      restoreRegisteredMemoryEmbeddingProviders(cached.memoryEmbeddingProviders);
-      restoreMemoryPluginState({
-        corpusSupplements: cached.memoryCorpusSupplements,
-        promptBuilder: cached.memoryPromptBuilder,
-        promptSupplements: cached.memoryPromptSupplements,
-        flushPlanResolver: cached.memoryFlushPlanResolver,
-        runtime: cached.memoryRuntime,
-      });
+      restoreCachedPluginState(cached);
       if (shouldActivate) {
         activatePluginRegistry(
           cached.registry,
@@ -1800,6 +1820,7 @@ export function loadOpenClawPlugins(options: PluginLoadOptions = {}): PluginRegi
 
     if (cacheEnabled) {
       setCachedPluginRegistry(cacheKey, {
+        memoryCapability: getMemoryCapabilityRegistration(),
         memoryCorpusSupplements: listMemoryCorpusSupplements(),
         registry,
         compactionProviders: listRegisteredCompactionProviders(),
