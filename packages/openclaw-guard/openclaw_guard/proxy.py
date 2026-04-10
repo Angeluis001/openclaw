@@ -137,13 +137,29 @@ async def _handle_http(client_w, method, path, version, headers, body, user):
     await up_w.drain()
 
     # Read full upstream response
-    resp = await _read_until(up_r)
-    # Try to read remaining body
-    try:
-        extra = await asyncio.wait_for(up_r.read(65536), timeout=1.0)
-        resp += extra
-    except asyncio.TimeoutError:
-        pass
+    resp_hdr = await _read_until(up_r)
+    # Parse content-length from upstream headers to read exact body
+    hdr_text = resp_hdr.decode(errors="replace")
+    cl_match = next((h for h in hdr_text.split("\r\n") if h.lower().startswith("content-length:")), None)
+    body_part = b""
+    if cl_match:
+        expected = int(cl_match.split(":", 1)[1].strip())
+        while len(body_part) < expected:
+            chunk = await up_r.read(expected - len(body_part))
+            if not chunk:
+                break
+            body_part += chunk
+    else:
+        # No content-length: read until EOF
+        while True:
+            try:
+                chunk = await asyncio.wait_for(up_r.read(65536), timeout=5.0)
+                if not chunk:
+                    break
+                body_part += chunk
+            except asyncio.TimeoutError:
+                break
+    resp = resp_hdr + body_part
 
     # Mask sensitive fields for non-admin
     mask_fields = _get_mask_fields(user["role"])
@@ -175,6 +191,17 @@ async def _handle_client(reader, writer):
             header_part, body = raw.split(b"\r\n\r\n", 1)
         else:
             header_part, body = raw, b""
+
+        # Read remaining request body based on Content-Length
+        hdr_text = header_part.decode(errors="replace")
+        cl_match = next((h for h in hdr_text.split("\r\n") if h.lower().startswith("content-length:")), None)
+        if cl_match:
+            expected = int(cl_match.split(":", 1)[1].strip())
+            while len(body) < expected:
+                chunk = await reader.read(expected - len(body))
+                if not chunk:
+                    break
+                body += chunk
 
         method, path, version, headers = _parse_headers(header_part)
 
