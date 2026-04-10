@@ -44,6 +44,12 @@
   ],
   "overrides": [
     {
+      "files": ["extensions/**/*.ts"],
+      "rules": {
+        "typescript/no-redundant-type-constituents": "off"
+      }
+    },
+    {
       "files": [
         "**/*.test.ts",
         "**/*.test.tsx",

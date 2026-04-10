@@ -478,7 +478,7 @@ function listDiscordModelPickerProviderModels(
   if (!modelSet) {
     return [];
   }
-  return [...modelSet].toSorted();
+  return [...modelSet].toSorted((a, b) => a.localeCompare(b));
 }
 
 function resolveDiscordModelPickerModelIndex(params: {
