@@ -31,6 +31,10 @@ const mockBaseHttpInstance = vi.hoisted(() => ({
   delete: vi.fn().mockResolvedValue({}),
   head: vi.fn().mockResolvedValue({}),
   options: vi.fn().mockResolvedValue({}),
+  interceptors: {
+    request: { handlers: [] as unknown[], use: vi.fn() },
+    response: { handlers: [] as unknown[], use: vi.fn() },
+  },
 }));
 const proxyEnvKeys = ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"] as const;
 type ProxyEnvKey = (typeof proxyEnvKeys)[number];
@@ -244,7 +248,13 @@ describe("createFeishuClient HTTP timeout", () => {
     expect(mockBaseHttpInstance.post).toHaveBeenCalledWith(
       "https://example.com/api",
       { data: 1 },
-      expect.objectContaining({ timeout: FEISHU_HTTP_TIMEOUT_MS, headers: { "X-Custom": "yes" } }),
+      expect.objectContaining({
+        timeout: FEISHU_HTTP_TIMEOUT_MS,
+        headers: expect.objectContaining({
+          "X-Custom": "yes",
+          "User-Agent": expect.stringMatching(/^openclaw-feishu-builtin\//),
+        }),
+      }),
     );
   });
 
