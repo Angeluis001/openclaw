@@ -150,6 +150,7 @@ export async function updateSessionStoreAfterAgentRun(params: {
       next.totalTokensFresh = true;
       next.totalTokensEstimate = totalTokens;
     } else {
+      next.totalTokens = undefined;
       next.totalTokensFresh = false;
       if (modelChanged) {
         next.totalTokensEstimate = undefined;
