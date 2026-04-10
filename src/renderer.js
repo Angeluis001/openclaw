@@ -19,7 +19,7 @@ function renderButton(a) {
  };
  if (a.url) btn.url = a.url;
  if (a.actionId) btn.action_id = a.actionId;
- else btn.action_id = action_${a.text.toLowerCase().replace(/\s+/g, '_')};
+ else btn.action_id = `action_${a.text.toLowerCase().replace(/\s+/g, '_')}`;
  if (a.style) btn.style = a.style;
  if (a.value) btn.value = a.value;
  return btn;
