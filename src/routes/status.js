@@ -6,7 +6,7 @@ function statusRoute(req, res) {
    limit: info.limit,
    remaining: info.remaining,
    reset: info.resetAt,
-   windowSec: parseInt(process.env.RATELIMIT_WINDOW_SEC, 10) || 60,
+   windowSec: parseInt(process.env.RATE_LIMIT_WINDOW_SEC, 10) || 60,
  });
 }
 

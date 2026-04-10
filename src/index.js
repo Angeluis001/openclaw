@@ -8,10 +8,10 @@ const { redis } = require('./lib/redis');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(rateLimiter);
-
 app.get('/rate-limit/status', statusRoute);
 app.get('/dashboard', dashboardRoute);
+
+app.use(rateLimiter);
 
 // Example protected route
 app.get('/api/resource', (req, res) => {

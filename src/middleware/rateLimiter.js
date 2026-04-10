@@ -19,7 +19,7 @@ async function rateLimiter(req, res, next) {
    // Stash for status endpoint
    req.rateLimitInfo = info;
 
-   if (info.remaining <= 0 && info.count > info.limit) {
+   if (info.remaining <= 0) {
      const retryAfter = Math.max(1, info.resetAt - Math.ceil(Date.now() / 1000));
      res.set('Retry-After', String(retryAfter));
      return res.status(429).json({
