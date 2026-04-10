@@ -1202,8 +1202,9 @@ function resolveGatewaySessionTotalTokens(params: {
   transcriptTotal?: number;
   transcriptFresh?: boolean;
   legacyTotal?: number;
+  allowZero?: boolean;
 }): number | undefined {
-  const { freshTotal, estimate, transcriptTotal, transcriptFresh, legacyTotal } = params;
+  const { freshTotal, estimate, transcriptTotal, transcriptFresh, legacyTotal, allowZero } = params;
 
   // 1. Prefer an explicit fresh total from the session store.
   if (freshTotal !== undefined) {
@@ -1213,14 +1214,14 @@ function resolveGatewaySessionTotalTokens(params: {
   // 2. Fall back to a fresh transcript total. This ensures that authoritative
   // context data is preferred over a stale zero estimate in the store.
   // Updated per feedback: "zero-only transcript usage should be ignored in fallbacks".
-  if (transcriptFresh && transcriptTotal !== undefined && transcriptTotal > 0) {
+  if (transcriptFresh && transcriptTotal !== undefined && (transcriptTotal > 0 || allowZero)) {
     return transcriptTotal;
   }
 
   // 3. Fall back to the display estimate if it is positive. This preserves the
   // last known good count through provider-reported zero usage (the vLLM fix)
   // and store-only updates like compaction.
-  if (estimate !== undefined && estimate > 0) {
+  if (estimate !== undefined && (estimate > 0 || allowZero)) {
     return estimate;
   }
 
@@ -1230,19 +1231,22 @@ function resolveGatewaySessionTotalTokens(params: {
   }
 
   // 5. Fall back to a positive legacy store total.
-  const legacyPositive = resolvePositiveNumber(legacyTotal);
-  if (legacyPositive !== undefined) {
-    return legacyPositive;
+  if (typeof legacyTotal === "number" && (legacyTotal > 0 || allowZero)) {
+    return legacyTotal;
   }
 
   // 6. Fall back to any transcript total (even if stale) as a last resort.
   // Updated per feedback: "zero-only transcript usage should be ignored in fallbacks".
-  if (transcriptTotal !== undefined && transcriptTotal > 0) {
+  if (transcriptTotal !== undefined && (transcriptTotal > 0 || allowZero)) {
     return transcriptTotal;
   }
 
   // 7. Finally, use any legacy store total.
-  return resolveNonNegativeNumber(legacyTotal);
+  return typeof legacyTotal === "number" &&
+    Number.isFinite(legacyTotal) &&
+    (legacyTotal > 0 || (legacyTotal === 0 && allowZero))
+    ? legacyTotal
+    : undefined;
 }
 
 export function buildGatewaySessionRow(params: {
@@ -1347,12 +1351,16 @@ export function buildGatewaySessionRow(params: {
 
   const freshTotalValue = resolveNonNegativeNumber(freshTotal);
   const estimateValue = resolveNonNegativeNumber(entry?.totalTokensEstimate);
+  const allowZero =
+    entry?.status === "done" && entry?.totalTokens === 0 && entry?.totalTokensFresh === true;
+
   const totalTokens = resolveGatewaySessionTotalTokens({
     freshTotal: freshTotalValue,
     estimate: estimateValue,
     transcriptTotal,
     transcriptFresh,
     legacyTotal: entry?.totalTokens,
+    allowZero,
   });
 
   const usedEstimate =

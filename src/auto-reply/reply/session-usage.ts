@@ -162,6 +162,7 @@ export async function persistSessionUsageUpdate(params: {
             patch.totalTokensFresh = true;
             patch.totalTokensEstimate = totalTokens;
           } else {
+            patch.totalTokens = undefined;
             patch.totalTokensFresh = false;
             if (modelChanged) {
               patch.totalTokensEstimate = undefined;

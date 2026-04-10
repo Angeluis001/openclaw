@@ -50,14 +50,6 @@ export function resolveTotalTokens(
   ) {
     return entry.totalTokens;
   }
-  if (
-    options?.allowStaleEstimate &&
-    typeof entry.totalTokensEstimate === "number" &&
-    Number.isFinite(entry.totalTokensEstimate) &&
-    entry.totalTokensEstimate >= 0
-  ) {
-    return entry.totalTokensEstimate;
-  }
   const input: number =
     typeof entry.inputTokens === "number" && Number.isFinite(entry.inputTokens)
       ? entry.inputTokens
@@ -68,10 +60,18 @@ export function resolveTotalTokens(
       : 0;
   const total = input + output;
   if (
-    (typeof entry.inputTokens === "number" && Number.isFinite(entry.inputTokens)) ||
-    (typeof entry.outputTokens === "number" && Number.isFinite(entry.outputTokens))
+    (typeof entry.inputTokens === "number" && Number.isFinite(entry.inputTokens) && entry.inputTokens > 0) ||
+    (typeof entry.outputTokens === "number" && Number.isFinite(entry.outputTokens) && entry.outputTokens > 0)
   ) {
     return total;
+  }
+  if (
+    options?.allowStaleEstimate &&
+    typeof entry.totalTokensEstimate === "number" &&
+    Number.isFinite(entry.totalTokensEstimate) &&
+    entry.totalTokensEstimate >= 0
+  ) {
+    return entry.totalTokensEstimate;
   }
   if (
     options?.allowStaleEstimate &&

@@ -508,8 +508,6 @@ async function finalizeCronRun(params: {
   ) {
     // Always prefer a confirmed fresh total as the estimate baseline.
     prepared.cronSession.sessionEntry.totalTokensEstimate = preRunTotalTokens;
-  } else if (prepared.cronSession.sessionEntry.totalTokensEstimate !== undefined) {
-    // Preserve existing estimate.
   }
 
   prepared.cronSession.sessionEntry.contextTokens = contextTokens;
