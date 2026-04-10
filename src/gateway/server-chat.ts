@@ -4,6 +4,7 @@ import { isSilentReplyText, SILENT_REPLY_TOKEN } from "../auto-reply/tokens.js";
 import { loadConfig } from "../config/config.js";
 import { type AgentEventPayload, getAgentRunContext } from "../infra/agent-events.js";
 import { resolveHeartbeatVisibility } from "../infra/heartbeat-visibility.js";
+import { isAcpSessionKey, isSubagentSessionKey } from "../sessions/session-key-utils.js";
 import { stripInlineDirectiveTagsForDisplay } from "../utils/directive-tags.js";
 import { loadGatewaySessionRow } from "./server-chat.load-gateway-session-row.runtime.js";
 import { persistGatewaySessionLifecycleEvent } from "./server-chat.persist-session-lifecycle.runtime.js";
@@ -493,11 +494,19 @@ export function createAgentEventHandler({
   // would permanently negative-cache any session whose spawnedBy patch races
   // with the first event (e.g. async plugin/extension flows), so we retry
   // the lookup on every event until we see a value.
+  //
+  // Fast path: only subagent/acp keys can ever carry spawnedBy (mirrors
+  // supportsSpawnLineage() in src/gateway/sessions-patch.ts), so skip the
+  // expensive loadGatewaySessionRow → loadSessionEntry → store clone chain
+  // for every other session on high-volume chat streams.
   const spawnedByCache = new Map<string, string>();
   const resolveSpawnedBy = (sessionKey: string): string | null => {
     const cached = spawnedByCache.get(sessionKey);
     if (cached !== undefined) {
       return cached;
+    }
+    if (!isSubagentSessionKey(sessionKey) && !isAcpSessionKey(sessionKey)) {
+      return null;
     }
     try {
       const row = loadGatewaySessionRow(sessionKey);
