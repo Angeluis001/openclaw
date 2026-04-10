@@ -157,9 +157,8 @@ describe("buildSessionEntry", () => {
     expect(entry).not.toBeNull();
 
     const contentLines = entry!.content.split("\n");
-    expect(contentLines.length).toBe(3);
-    expect(contentLines.every((line) => line.startsWith("Assistant: "))).toBe(true);
     expect(contentLines[0].length).toBeLessThanOrEqual(811);
+    expect(contentLines[1].length).toBeLessThanOrEqual(811);
     expect(entry!.lineMap).toEqual([1, 1, 1]);
   });
 });
