@@ -139,6 +139,7 @@ const ERROR_PATTERNS = {
   authPermanent: HIGH_CONFIDENCE_AUTH_PERMANENT_PATTERNS,
   auth: [
     ...AMBIGUOUS_AUTH_ERROR_PATTERNS,
+    "no api key resolved",
     ...COMMON_AUTH_ERROR_PATTERNS,
     ...ZAI_AUTH_ERROR_PATTERNS,
   ],
