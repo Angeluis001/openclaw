@@ -13,6 +13,7 @@ import {
   type MemorySyncProgressUpdate,
   type ResolvedQmdConfig,
 } from "openclaw/plugin-sdk/memory-core-host-engine-storage";
+import { resolveMemorySearchConfig } from "openclaw/plugin-sdk/memory-core-host-runtime-core";
 
 const MEMORY_SEARCH_MANAGER_CACHE_KEY = Symbol.for("openclaw.memorySearchManagerCache");
 type MemorySearchManagerCacheStore = {
@@ -80,10 +81,12 @@ export async function getMemorySearchManager(params: {
     } else {
       try {
         const { QmdMemoryManager } = await import("./qmd-manager.js");
+        const settings = resolveMemorySearchConfig(params.cfg, params.agentId);
+        const effectiveUserId = settings?.isolation.enabled ? params.userId : undefined;
         const primary = await QmdMemoryManager.create({
           cfg: params.cfg,
           agentId: params.agentId,
-          userId: params.userId,
+          userId: effectiveUserId,
           resolved,
           mode: statusOnly ? "status" : "full",
         });
