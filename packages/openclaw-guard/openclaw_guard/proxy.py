@@ -159,10 +159,10 @@ async def _handle_websocket(client_r, client_w, path, headers, user):
     await client_w.drain()
 
     if b"101" not in up_resp.split(b"\r\n")[0]:
-        _audit.log(user["name"], "WS", path, "upstream_rejected")
+        await _audit.log(user["name"], "WS", path, "upstream_rejected")
         return
 
-    _audit.log(user["name"], "WS", path, "ok")
+    await _audit.log(user["name"], "WS", path, "ok")
 
     t1 = asyncio.create_task(_forward_bytes(client_r, up_w))
     t2 = asyncio.create_task(_forward_bytes(up_r, client_w))
@@ -240,7 +240,7 @@ async def _handle_http(client_w, method, path, version, headers, body, user):
                 new_hdrs.append(h)
         resp = "\r\n".join(new_hdrs).encode() + b"\r\n\r\n" + body_part
 
-    _audit.log(user["name"], method, path, "ok")
+    await _audit.log(user["name"], method, path, "ok")
     client_w.write(resp)
     await client_w.drain()
     up_w.close()
@@ -286,7 +286,7 @@ async def _handle_client(reader, writer):
         user = _auth(headers)
         if not user:
             _rate_limiter.record_failure(client_ip)
-            _audit.log("anonymous", method or "?", path or "/", "auth_failed",
+            await _audit.log("anonymous", method or "?", path or "/", "auth_failed",
                        detail=f"ip={client_ip}")
             writer.write(_err_response(401, "Unauthorized"))
             await writer.drain()
@@ -300,7 +300,7 @@ async def _handle_client(reader, writer):
 
         # Permission check
         if not check_permission(_cfg.get("roles", {}), user["role"], path):
-            _audit.log(user["name"], method, path, "denied")
+            await _audit.log(user["name"], method, path, "denied")
             writer.write(_err_response(403, "Forbidden"))
             await writer.drain()
             return

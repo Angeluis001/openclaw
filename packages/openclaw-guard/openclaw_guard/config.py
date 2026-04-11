@@ -93,6 +93,10 @@ def init_config(path="config/guard.yaml"):
 
 def add_user(config_path, name, role, token=None):
     cfg = load_config(config_path)
+    valid_roles = list(cfg.get("roles", {}).keys())
+    if role not in valid_roles:
+        print(f"Error: unknown role '{role}'. Available roles: {', '.join(valid_roles)}")
+        return
     token = token or secrets.token_urlsafe(32)
     th = hash_token(token)
     for u in cfg["users"]:

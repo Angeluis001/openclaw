@@ -1,8 +1,9 @@
 """Tests for openclaw-guard."""
-import unittest, json, hashlib
+import asyncio, unittest, json, hashlib, os, tempfile
 from openclaw_guard.masking import mask_body, mask_dict
 from openclaw_guard.permissions import check_permission
-from openclaw_guard.config import hash_token
+from openclaw_guard.config import hash_token, add_user, load_config, init_config
+from openclaw_guard.audit import AuditLog
 
 ROLES = {
     "admin": {"permissions": ["*"]},
@@ -71,6 +72,48 @@ class TestTokenHash(unittest.TestCase):
     def test_hash_is_salted_sha256(self):
         expected = hashlib.sha256(b"openclaw-guard-v1:hello").hexdigest()
         self.assertEqual(hash_token("hello"), expected)
+
+
+class TestAuditLog(unittest.TestCase):
+    def test_async_log_writes_jsonl(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "test.log")
+            audit = AuditLog({"audit": {"enabled": True, "file": path}})
+            asyncio.run(audit.log("alice", "GET", "/chat", "ok"))
+            with open(path) as f:
+                entry = json.loads(f.readline())
+            self.assertEqual(entry["user"], "alice")
+            self.assertEqual(entry["action"], "GET")
+            self.assertEqual(entry["status"], "ok")
+
+    def test_async_log_noop_when_disabled(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "test.log")
+            audit = AuditLog({"audit": {"enabled": False, "file": path}})
+            asyncio.run(audit.log("alice", "GET", "/chat", "ok"))
+            self.assertFalse(os.path.exists(path))
+
+
+class TestAddUserRoleValidation(unittest.TestCase):
+    def test_rejects_unknown_role(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "guard.yaml")
+            init_config(path)
+            cfg_before = load_config(path)
+            users_before = len(cfg_before["users"])
+            add_user(path, "bob", "superadmin")
+            cfg_after = load_config(path)
+            self.assertEqual(len(cfg_after["users"]), users_before)
+
+    def test_accepts_valid_role(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "guard.yaml")
+            init_config(path)
+            add_user(path, "alice", "admin")
+            cfg = load_config(path)
+            added = [u for u in cfg["users"] if u["name"] == "alice"]
+            self.assertEqual(len(added), 1)
+            self.assertEqual(added[0]["role"], "admin")
 
 if __name__ == "__main__":
     unittest.main()
