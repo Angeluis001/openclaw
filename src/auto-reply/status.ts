@@ -486,7 +486,7 @@ export function buildStatusMessage(args: StatusArgs): string {
     const embeddedProvider =
       normalizeOptionalLowercaseString(runtimeModelRaw.slice(0, slashIndex)) ?? "";
     const fallbackMatchesRuntimeModel =
-      initialFallbackState.active &&
+      fallbackState.active &&
       normalizeLowercaseStringOrEmpty(runtimeModelRaw) ===
         normalizeLowercaseStringOrEmpty(
           normalizeOptionalString(entry?.fallbackNoticeActiveModel ?? "") ?? "",
