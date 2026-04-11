@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getChannelPlugin: vi.fn(),
   resolveOutboundTarget: vi.fn(),
   deliverOutboundPayloads: vi.fn(),
+  deliverOutboundPayloadsWithStatus: vi.fn(),
   resolveRuntimePluginRegistry: vi.fn(),
 }));
 
@@ -42,6 +43,8 @@ vi.mock("./targets.js", () => ({
 
 vi.mock("./deliver.js", () => ({
   deliverOutboundPayloads: mocks.deliverOutboundPayloads,
+  deliverOutboundPayloadsWithStatus: (...args: unknown[]) =>
+    mocks.deliverOutboundPayloadsWithStatus(...args),
 }));
 
 import { setActivePluginRegistry } from "../../plugins/runtime.js";
@@ -62,6 +65,7 @@ describe("sendMessage", () => {
     mocks.getChannelPlugin.mockClear();
     mocks.resolveOutboundTarget.mockClear();
     mocks.deliverOutboundPayloads.mockClear();
+    mocks.deliverOutboundPayloadsWithStatus.mockReset();
     mocks.resolveRuntimePluginRegistry.mockClear();
 
     mocks.getChannelPlugin.mockReturnValue({
@@ -69,6 +73,10 @@ describe("sendMessage", () => {
     });
     mocks.resolveOutboundTarget.mockImplementation(({ to }: { to: string }) => ({ ok: true, to }));
     mocks.deliverOutboundPayloads.mockResolvedValue([{ channel: "mattermost", messageId: "m1" }]);
+    mocks.deliverOutboundPayloadsWithStatus.mockImplementation(async (...args: unknown[]) => {
+      const results = await mocks.deliverOutboundPayloads(...args);
+      return { results, blockedByHook: false };
+    });
   });
 
   it("passes explicit agentId to outbound delivery for scoped media roots", async () => {
@@ -211,5 +219,35 @@ describe("sendMessage", () => {
     });
 
     expect(mocks.resolveRuntimePluginRegistry).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces explicit blocked outcomes when message_sending cancels delivery", async () => {
+    mocks.deliverOutboundPayloadsWithStatus.mockResolvedValue({
+      results: [],
+      blockedByHook: true,
+    });
+
+    await expect(
+      sendMessage({
+        cfg: {},
+        channel: "telegram",
+        to: "123456",
+        content: "hi",
+        agentId: "work",
+        idempotencyKey: "idem-blocked-1",
+        mirror: {
+          sessionKey: "agent:work:telegram:dm:123456",
+        },
+      }),
+    ).resolves.toMatchObject({
+      channel: "telegram",
+      to: "123456",
+      via: "direct",
+      blocked: true,
+      blockedReason: "blocked by message_sending hook",
+      agentId: "work",
+      sessionKey: "agent:work:telegram:dm:123456",
+      requestId: "idem-blocked-1",
+    });
   });
 });
