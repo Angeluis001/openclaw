@@ -1,5 +1,7 @@
 """Audit logger — append-only JSONL."""
-import json, datetime
+import json
+from datetime import datetime, timezone
+
 
 class AuditLog:
     def __init__(self, cfg):
@@ -9,9 +11,12 @@ class AuditLog:
     def log(self, user, action, path, status, detail=""):
         if not self.enabled:
             return
-        entry = {"ts": datetime.datetime.utcnow().isoformat() + "Z",
+        entry = {"ts": datetime.now(timezone.utc).isoformat(),
                  "user": user, "action": action, "path": path, "status": status}
         if detail:
             entry["detail"] = detail
-        with open(self.path, "a") as f:
-            f.write(json.dumps(entry) + "\n")
+        try:
+            with open(self.path, "a") as f:
+                f.write(json.dumps(entry) + "\n")
+        except OSError:
+            pass  # Don't crash proxy if audit write fails

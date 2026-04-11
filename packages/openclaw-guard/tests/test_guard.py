@@ -68,8 +68,8 @@ class TestTokenHash(unittest.TestCase):
     def test_hash_different(self):
         self.assertNotEqual(hash_token("a"), hash_token("b"))
 
-    def test_hash_is_sha256(self):
-        expected = hashlib.sha256(b"hello").hexdigest()
+    def test_hash_is_salted_sha256(self):
+        expected = hashlib.sha256(b"openclaw-guard-v1:hello").hexdigest()
         self.assertEqual(hash_token("hello"), expected)
 
 if __name__ == "__main__":
