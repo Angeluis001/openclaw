@@ -1203,50 +1203,52 @@ function resolveGatewaySessionTotalTokens(params: {
   transcriptFresh?: boolean;
   legacyTotal?: number;
   allowZero?: boolean;
-}): number | undefined {
+}): { totalTokens: number | undefined; fresh: boolean; usedEstimate: boolean } {
   const { freshTotal, estimate, transcriptTotal, transcriptFresh, legacyTotal, allowZero } = params;
 
   // 1. Prefer an explicit fresh total from the session store.
   if (freshTotal !== undefined) {
-    return freshTotal;
+    return { totalTokens: freshTotal, fresh: true, usedEstimate: false };
   }
 
   // 2. Fall back to a fresh transcript total. This ensures that authoritative
   // context data is preferred over a stale zero estimate in the store.
   // Updated per feedback: "zero-only transcript usage should be ignored in fallbacks".
   if (transcriptFresh && transcriptTotal !== undefined && (transcriptTotal > 0 || allowZero)) {
-    return transcriptTotal;
+    return { totalTokens: transcriptTotal, fresh: true, usedEstimate: false };
   }
 
   // 3. Fall back to the display estimate if it is positive. This preserves the
   // last known good count through provider-reported zero usage (the vLLM fix)
   // and store-only updates like compaction.
   if (estimate !== undefined && (estimate > 0 || allowZero)) {
-    return estimate;
+    return { totalTokens: estimate, fresh: false, usedEstimate: true };
   }
 
   // 4. Fall back to a zero display estimate.
   if (estimate === 0) {
-    return 0;
+    return { totalTokens: 0, fresh: false, usedEstimate: true };
   }
 
   // 5. Fall back to a positive legacy store total.
   if (typeof legacyTotal === "number" && (legacyTotal > 0 || allowZero)) {
-    return legacyTotal;
+    return { totalTokens: legacyTotal, fresh: false, usedEstimate: false };
   }
 
   // 6. Fall back to any transcript total (even if stale) as a last resort.
   // Updated per feedback: "zero-only transcript usage should be ignored in fallbacks".
   if (transcriptTotal !== undefined && (transcriptTotal > 0 || allowZero)) {
-    return transcriptTotal;
+    return { totalTokens: transcriptTotal, fresh: false, usedEstimate: false };
   }
 
   // 7. Finally, use any legacy store total.
-  return typeof legacyTotal === "number" &&
+  const finalLegacy =
+    typeof legacyTotal === "number" &&
     Number.isFinite(legacyTotal) &&
     (legacyTotal > 0 || (legacyTotal === 0 && allowZero))
-    ? legacyTotal
-    : undefined;
+      ? legacyTotal
+      : undefined;
+  return { totalTokens: finalLegacy, fresh: false, usedEstimate: false };
 }
 
 export function buildGatewaySessionRow(params: {
@@ -1354,7 +1356,11 @@ export function buildGatewaySessionRow(params: {
   const allowZero =
     entry?.status === "done" && entry?.totalTokens === 0 && entry?.totalTokensFresh === true;
 
-  const totalTokens = resolveGatewaySessionTotalTokens({
+  const {
+    totalTokens,
+    fresh: totalTokensFresh,
+    usedEstimate,
+  } = resolveGatewaySessionTotalTokens({
     freshTotal: freshTotalValue,
     estimate: estimateValue,
     transcriptTotal,
@@ -1362,14 +1368,6 @@ export function buildGatewaySessionRow(params: {
     legacyTotal: entry?.totalTokens,
     allowZero,
   });
-
-  const usedEstimate =
-    freshTotalValue === undefined &&
-    (!transcriptFresh || transcriptTotal === undefined || totalTokens !== transcriptTotal) &&
-    estimateValue !== undefined &&
-    totalTokens === estimateValue;
-
-  const totalTokensFresh = freshTotalValue !== undefined || (!usedEstimate && transcriptFresh);
   const childSessions = resolveChildSessionKeys(key, store);
   const latestCompactionCheckpoint = resolveLatestCompactionCheckpoint(entry);
   const estimatedCostUsd =

@@ -151,12 +151,12 @@ export function derivePromptTokens(usage?: {
   if (!usage) {
     return undefined;
   }
-  if (usage.input === undefined) {
-    return undefined;
-  }
-  const input = usage.input;
+  const input = usage.input ?? 0;
   const cacheRead = usage.cacheRead ?? 0;
   const cacheWrite = usage.cacheWrite ?? 0;
+  if (usage.input === undefined && cacheRead === 0 && cacheWrite === 0) {
+    return undefined;
+  }
   const sum = input + cacheRead + cacheWrite;
   return sum >= 0 ? sum : undefined;
 }
