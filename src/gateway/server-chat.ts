@@ -270,6 +270,8 @@ const TOOL_EVENT_RECIPIENT_FINAL_GRACE_MS = 30 * 1000;
  */
 const AGENT_LIFECYCLE_ERROR_RETRY_GRACE_MS = 15_000;
 
+export const SPAWNED_BY_CACHE_CAP = 1024;
+
 export function createSessionEventSubscriberRegistry(): SessionEventSubscriberRegistry {
   const connIds = new Set<string>();
   const empty = new Set<string>();
@@ -489,16 +491,11 @@ export function createAgentEventHandler({
     pendingTerminalLifecycleErrors.delete(runId);
   };
 
-  // Per-session cache for spawnedBy. Only cache positive hits: spawnedBy is
-  // immutable once set, so a cached string will never go stale. Caching null
-  // would permanently negative-cache any session whose spawnedBy patch races
-  // with the first event (e.g. async plugin/extension flows), so we retry
-  // the lookup on every event until we see a value.
-  //
-  // Fast path: only subagent/acp keys can ever carry spawnedBy (mirrors
-  // supportsSpawnLineage() in src/gateway/sessions-patch.ts), so skip the
-  // expensive loadGatewaySessionRow → loadSessionEntry → store clone chain
-  // for every other session on high-volume chat streams.
+  // Positive-only cache: spawnedBy is immutable once set, so a cached string
+  // never goes stale; caching null would race with async plugin patch flows.
+  // Fast path: only subagent/acp keys can carry lineage (mirrors
+  // supportsSpawnLineage in sessions-patch.ts). Bounded FIFO cap prevents
+  // monotonic growth in long-running gateways.
   const spawnedByCache = new Map<string, string>();
   const resolveSpawnedBy = (sessionKey: string): string | null => {
     const cached = spawnedByCache.get(sessionKey);
@@ -512,6 +509,12 @@ export function createAgentEventHandler({
       const row = loadGatewaySessionRow(sessionKey);
       const val = row?.spawnedBy ?? null;
       if (val !== null) {
+        if (spawnedByCache.size >= SPAWNED_BY_CACHE_CAP) {
+          const oldest = spawnedByCache.keys().next().value;
+          if (oldest !== undefined) {
+            spawnedByCache.delete(oldest);
+          }
+        }
         spawnedByCache.set(sessionKey, val);
       }
       return val;

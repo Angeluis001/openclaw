@@ -31,6 +31,7 @@ import {
   createChatRunState,
   createSessionEventSubscriberRegistry,
   createToolEventRecipientRegistry,
+  SPAWNED_BY_CACHE_CAP,
 } from "./server-chat.js";
 import { loadGatewaySessionRow } from "./server-chat.load-gateway-session-row.runtime.js";
 
@@ -1685,7 +1686,7 @@ describe("agent event handler", () => {
       resetAgentRunContextForTest();
     });
 
-    it("retries spawnedBy lookup when the first read returns null (no negative cache)", () => {
+    it("retries spawnedBy lookup when the first read returns null", () => {
       vi.mocked(loadGatewaySessionRow)
         .mockReturnValueOnce({
           key: "agent:coder:subagent:late-patch",
@@ -1698,6 +1699,9 @@ describe("agent event handler", () => {
           updatedAt: null,
           spawnedBy: "agent:conductor:task:parent-late",
         });
+
+      vi.useFakeTimers();
+      vi.setSystemTime(30_000);
 
       const { broadcast, handler, chatRunState } = createHarness({
         resolveSessionKeyForRun: () => "agent:coder:subagent:late-patch",
@@ -1712,25 +1716,63 @@ describe("agent event handler", () => {
         runId: "run-late-patch",
         seq: 1,
         stream: "assistant",
-        ts: Date.now(),
+        ts: 30_000,
         data: { text: "message 1" },
       });
 
-      // A single assistant delta event triggers two separate resolveSpawnedBy
-      // lookups (agent payload path + emitChatDelta path). Under the old
-      // negative-caching impl, the first null would be cached and the second
-      // lookup would reuse it, yielding exactly one loadGatewaySessionRow
-      // call. The fix retries on null, so we expect >= 2 loads.
-      expect(vi.mocked(loadGatewaySessionRow).mock.calls.length).toBeGreaterThanOrEqual(2);
-
-      // The chat broadcast uses the retried lookup, so it picks up the
-      // patched spawnedBy value even though the first lookup saw null.
-      const chatCalls = chatBroadcastCalls(broadcast);
-      expect(chatCalls.length).toBeGreaterThanOrEqual(1);
-      expect(chatCalls[0][1]).toMatchObject({
-        spawnedBy: "agent:conductor:task:parent-late",
-        state: "delta",
+      // Advance past the 150 ms delta throttle so the next event goes through.
+      vi.setSystemTime(30_500);
+      handler({
+        runId: "run-late-patch",
+        seq: 2,
+        stream: "assistant",
+        ts: 30_500,
+        data: { text: "message 1 expanded" },
       });
+
+      const chatCalls = chatBroadcastCalls(broadcast);
+      const latePatchedCall = chatCalls.find(
+        ([, p]) => p.spawnedBy === "agent:conductor:task:parent-late",
+      );
+      expect(latePatchedCall).toBeDefined();
+    });
+
+    it("evicts oldest entry when spawnedByCache fills past the cap", () => {
+      // Return a row with spawnedBy for every distinct session key so each
+      // new key fills one cache slot.
+      vi.mocked(loadGatewaySessionRow).mockImplementation((key: string) => ({
+        key,
+        kind: "direct",
+        updatedAt: null,
+        spawnedBy: `agent:conductor:task:parent-${key}`,
+      }));
+
+      const { handler, chatRunState } = createHarness();
+      const oldestKey = "agent:coder:subagent:evict-oldest";
+
+      const fireOnce = (sessionKey: string, idx: number) => {
+        const runId = `run-${idx}`;
+        chatRunState.registry.add(runId, { sessionKey, clientRunId: `client-${idx}` });
+        handler({
+          runId,
+          seq: 1,
+          stream: "assistant",
+          ts: Date.now(),
+          data: { text: `m${idx}` },
+        });
+      };
+
+      fireOnce(oldestKey, 0);
+      for (let i = 1; i <= SPAWNED_BY_CACHE_CAP; i++) {
+        fireOnce(`agent:coder:subagent:evict-${i}`, i);
+      }
+
+      // oldestKey was inserted first, so once we pushed cap+1 distinct keys
+      // through it must have been evicted. Re-resolving triggers a fresh load.
+      const loadsBefore = vi.mocked(loadGatewaySessionRow).mock.calls.length;
+      fireOnce(oldestKey, SPAWNED_BY_CACHE_CAP + 1);
+      const loadsAfter = vi.mocked(loadGatewaySessionRow).mock.calls.length;
+      expect(loadsAfter).toBeGreaterThan(loadsBefore);
     });
 
     it("resolves spawnedBy from session row only once per sessionKey", () => {
