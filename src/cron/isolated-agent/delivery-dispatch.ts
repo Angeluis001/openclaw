@@ -1,5 +1,11 @@
 import { countActiveDescendantRuns } from "../../agents/subagent-registry-read.js";
-import { isSilentReplyText, SILENT_REPLY_TOKEN } from "../../auto-reply/tokens.js";
+import {
+  isSilentReplyText,
+  SILENT_REPLY_TOKEN,
+  startsWithSilentToken,
+  stripLeadingSilentToken,
+  stripSilentToken,
+} from "../../auto-reply/tokens.js";
 import type { ReplyPayload } from "../../auto-reply/types.js";
 import type { CliDeps } from "../../cli/outbound-send-deps.js";
 import {
@@ -431,9 +437,24 @@ export async function dispatchCronDelivery(
             ? [{ text: synthesizedText }]
             : [];
       // Suppress NO_REPLY sentinel so it never leaks to external channels.
-      const payloadsForDelivery = rawPayloads.filter(
-        (p) => !isSilentReplyText(p.text, SILENT_REPLY_TOKEN),
-      );
+      // First drop exact-match silent payloads, then strip leading/embedded
+      // tokens from surviving payloads (mirrors normalize-reply.ts logic).
+      const payloadsForDelivery = rawPayloads
+        .filter((p) => !isSilentReplyText(p.text, SILENT_REPLY_TOKEN))
+        .map((p) => {
+          if (!p.text) {
+            return p;
+          }
+          let text = p.text;
+          if (startsWithSilentToken(text, SILENT_REPLY_TOKEN)) {
+            text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
+          }
+          if (text.includes(SILENT_REPLY_TOKEN)) {
+            text = stripSilentToken(text, SILENT_REPLY_TOKEN);
+          }
+          return { ...p, text };
+        })
+        .filter((p) => (p.text ?? "").trim().length > 0);
       if (payloadsForDelivery.length === 0) {
         return await finishSilentReplyDelivery();
       }
@@ -650,7 +671,15 @@ export async function dispatchCronDelivery(
         ...params.telemetry,
       });
     }
-    if (isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
+    // Strip leading/embedded NO_REPLY tokens before the exact-match check
+    // so glued tokens like "NO_REPLYhello" are cleaned up.
+    if (startsWithSilentToken(synthesizedText, SILENT_REPLY_TOKEN)) {
+      synthesizedText = stripLeadingSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+    }
+    if (synthesizedText.includes(SILENT_REPLY_TOKEN)) {
+      synthesizedText = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+    }
+    if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
       return await finishSilentReplyDelivery();
     }
     if (params.isAborted()) {

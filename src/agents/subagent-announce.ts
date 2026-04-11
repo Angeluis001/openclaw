@@ -1,4 +1,10 @@
-import { isSilentReplyText, SILENT_REPLY_TOKEN } from "../auto-reply/tokens.js";
+import {
+  isSilentReplyText,
+  SILENT_REPLY_TOKEN,
+  startsWithSilentToken,
+  stripLeadingSilentToken,
+  stripSilentToken,
+} from "../auto-reply/tokens.js";
 import { defaultRuntime } from "../runtime.js";
 import { isCronSessionKey } from "../sessions/session-key-utils.js";
 import { normalizeOptionalString } from "../shared/string-coerce.js";
@@ -381,7 +387,16 @@ export async function runSubagentAnnounceFlow(params: {
         }
       }
 
-      if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
+      // Strip leading/embedded NO_REPLY tokens so glued text like
+      // "NO_REPLYhello" is cleaned (mirrors normalize-reply.ts logic).
+      if (reply && startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
+        reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
+      }
+      if (reply && reply.includes(SILENT_REPLY_TOKEN)) {
+        reply = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+      }
+
+      if (!reply?.trim() || isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
         if (fallbackReply && !fallbackIsSilent) {
           reply = fallbackReply;
         } else {
