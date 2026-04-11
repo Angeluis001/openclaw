@@ -67,15 +67,18 @@ export function isHostExcludedByNoProxy(
   if (!noProxy) {
     return false;
   }
+  // EnvHttpProxyAgent only special-cases the full raw value "*".
+  if (noProxy === "*") {
+    return true;
+  }
   const normalizedHost = hostname.toLowerCase();
   for (const raw of noProxy.split(/[,\s]/)) {
     if (!raw) {
       continue;
     }
-    if (raw === "*") {
-      return true;
-    }
     const parsed = raw.match(/^(.+):(\d+)$/);
+    // Leading "." and "*." are normalised away before exact-host and
+    // subdomain matching, which means apex hosts still match those entries.
     const entryHost = (parsed ? parsed[1] : raw).replace(/^\*?\./, "").toLowerCase();
     const entryPort = parsed ? Number.parseInt(parsed[2], 10) : 0;
     if (entryPort && entryPort !== (port ?? 0)) {

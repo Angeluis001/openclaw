@@ -1217,7 +1217,7 @@ describe("fetchWithSsrFGuard hardening", () => {
     await result.release();
   });
 
-  it("falls back to DNS pinning when NO_PROXY contains a wildcard entry", async () => {
+  it("still uses env proxy when NO_PROXY contains a wildcard list entry", async () => {
     clearProxyEnv();
     setHttpsProxyEnv("http://proxy.corp:8080");
     setHttpProxyEnv("http://proxy.corp:8080");
@@ -1227,7 +1227,7 @@ describe("fetchWithSsrFGuard hardening", () => {
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const requestInit = init as RequestInit & { dispatcher?: unknown };
       expect(requestInit.dispatcher).toBeDefined();
-      expect(getDispatcherClassName(requestInit.dispatcher)).not.toBe("EnvHttpProxyAgent");
+      expect(getDispatcherClassName(requestInit.dispatcher)).toBe("EnvHttpProxyAgent");
       return okResponse();
     });
 
@@ -1239,7 +1239,7 @@ describe("fetchWithSsrFGuard hardening", () => {
     });
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(lookupFn).toHaveBeenCalledOnce();
+    expect(lookupFn).not.toHaveBeenCalled();
     await result.release();
   });
 

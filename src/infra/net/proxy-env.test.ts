@@ -112,6 +112,20 @@ describe("isHostExcludedByNoProxy", () => {
       expected: true,
     },
     {
+      name: "matches apex hostnames for leading-dot entries",
+      hostname: "example.com",
+      port: 443,
+      env: { NO_PROXY: ".example.com" } as NodeJS.ProcessEnv,
+      expected: true,
+    },
+    {
+      name: "matches apex hostnames for wildcard-dot entries",
+      hostname: "example.com",
+      port: 443,
+      env: { NO_PROXY: "*.example.com" } as NodeJS.ProcessEnv,
+      expected: true,
+    },
+    {
       name: "matches exact wildcard entry",
       hostname: "api.example.com",
       port: 443,
@@ -119,11 +133,11 @@ describe("isHostExcludedByNoProxy", () => {
       expected: true,
     },
     {
-      name: "matches wildcard entries inside a list",
+      name: "does not treat wildcard entries inside a list as global bypass",
       hostname: "api.example.com",
       port: 443,
-      env: { NO_PROXY: "localhost, *" } as NodeJS.ProcessEnv,
-      expected: true,
+      env: { NO_PROXY: "localhost,*" } as NodeJS.ProcessEnv,
+      expected: false,
     },
     {
       name: "respects matching ports",
