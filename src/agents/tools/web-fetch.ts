@@ -369,7 +369,7 @@ async function maybeFetchProviderWebFetchPayload(
 
 async function runWebFetch(params: WebFetchRuntimeParams): Promise<Record<string, unknown>> {
   const allowRfc2544BenchmarkRange = params.ssrfPolicy?.allowRfc2544BenchmarkRange === true;
-  const useTrustedEnvProxy = params.useTrustedEnvProxy === true;
+  const useTrustedEnvProxy = params.useTrustedEnvProxy ?? false;
   const cacheKey = normalizeCacheKey(
     `fetch:${params.url}:${params.extractMode}:${params.maxChars}${allowRfc2544BenchmarkRange ? ":allow-rfc2544" : ""}${useTrustedEnvProxy ? ":trusted-env-proxy" : ""}`,
   );

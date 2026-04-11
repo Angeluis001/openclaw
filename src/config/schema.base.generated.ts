@@ -24085,7 +24085,7 @@ export const GENERATED_BASE_CONFIG_SCHEMA: BaseConfigSchemaResponse = {
     "tools.web.fetch.useTrustedEnvProxy": {
       label: "Web Fetch Trusted Env Proxy",
       help: "Route web_fetch through a trusted HTTP(S) env proxy and let the proxy resolve DNS. Enable only when that proxy is operator-controlled and enforces outbound policy after DNS resolution.",
-      tags: ["access", "tools"],
+      tags: ["tools"],
     },
     "tools.web.fetch.ssrfPolicy": {
       label: "Web Fetch SSRF Policy",
