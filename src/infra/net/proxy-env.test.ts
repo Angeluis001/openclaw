@@ -116,6 +116,12 @@ describe("matchesNoProxy", () => {
       expected: true,
     },
     {
+      name: "does not treat wildcard entries inside a list as global bypass",
+      url: "https://api.example.com/v1/chat",
+      env: { NO_PROXY: "localhost,*" } as NodeJS.ProcessEnv,
+      expected: false,
+    },
+    {
       name: "matches exact hostname",
       url: "https://api.openai.com/v1/chat",
       env: { NO_PROXY: "api.openai.com" } as NodeJS.ProcessEnv,

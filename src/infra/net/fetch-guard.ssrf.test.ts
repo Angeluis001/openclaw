@@ -1286,6 +1286,32 @@ describe("fetchWithSsrFGuard hardening", () => {
     await result.release();
   });
 
+  it("still uses env proxy when NO_PROXY contains a wildcard entry inside a list", async () => {
+    clearProxyEnv();
+    setHttpsProxyEnv("http://proxy.corp:8080");
+    setHttpProxyEnv("http://proxy.corp:8080");
+    vi.stubEnv("NO_PROXY", "localhost,*");
+
+    const lookupFn = createPublicLookup();
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const requestInit = init as RequestInit & { dispatcher?: unknown };
+      expect(requestInit.dispatcher).toBeDefined();
+      expect(getDispatcherClassName(requestInit.dispatcher)).toBe("EnvHttpProxyAgent");
+      return okResponse();
+    });
+
+    const result = await fetchWithSsrFGuard({
+      url: "https://example.com/resource",
+      fetchImpl,
+      lookupFn,
+      mode: GUARDED_FETCH_MODE.TRUSTED_ENV_PROXY,
+    });
+
+    expect(lookupFn).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await result.release();
+  });
+
   it("still uses env proxy when NO_PROXY entry has a non-matching port", async () => {
     clearProxyEnv();
     setHttpsProxyEnv("http://proxy.corp:8080");

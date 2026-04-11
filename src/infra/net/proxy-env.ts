@@ -62,7 +62,7 @@ export function hasEnvHttpProxyConfigured(
  * - Entries separated by commas OR whitespace (undici splits on `/[,\s]/`)
  * - Case-insensitive
  * - Empty or missing → no bypass
- * - `*` → bypass everything
+ * - Bare `*` value → bypass everything
  * - Exact hostname match
  * - Leading-dot match (`.example.com` matches `foo.example.com`)
  * - Leading `*.` wildcard match (`*.example.com` matches `foo.example.com`);
@@ -82,6 +82,9 @@ export function matchesNoProxy(targetUrl: string, env: NodeJS.ProcessEnv = proce
   const raw = normalizeProxyEnvValue(env.no_proxy) ?? normalizeProxyEnvValue(env.NO_PROXY);
   if (!raw) {
     return false;
+  }
+  if (raw === "*") {
+    return true;
   }
 
   let parsed: URL;
@@ -112,9 +115,6 @@ export function matchesNoProxy(targetUrl: string, env: NodeJS.ProcessEnv = proce
     const entry = rawEntry.trim().toLowerCase();
     if (!entry) {
       continue;
-    }
-    if (entry === "*") {
-      return true;
     }
 
     let entryHost: string;
