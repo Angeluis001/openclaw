@@ -67,13 +67,13 @@ export function isHostExcludedByNoProxy(
   if (!noProxy) {
     return false;
   }
-  if (noProxy === "*") {
-    return true;
-  }
   const normalizedHost = hostname.toLowerCase();
   for (const raw of noProxy.split(/[,\s]/)) {
     if (!raw) {
       continue;
+    }
+    if (raw === "*") {
+      return true;
     }
     const parsed = raw.match(/^(.+):(\d+)$/);
     const entryHost = (parsed ? parsed[1] : raw).replace(/^\*?\./, "").toLowerCase();

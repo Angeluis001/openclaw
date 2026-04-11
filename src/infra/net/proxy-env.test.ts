@@ -119,11 +119,11 @@ describe("isHostExcludedByNoProxy", () => {
       expected: true,
     },
     {
-      name: "does not trim wildcard entries",
+      name: "matches wildcard entries inside a list",
       hostname: "api.example.com",
       port: 443,
-      env: { NO_PROXY: " * " } as NodeJS.ProcessEnv,
-      expected: false,
+      env: { NO_PROXY: "localhost, *" } as NodeJS.ProcessEnv,
+      expected: true,
     },
     {
       name: "respects matching ports",
