@@ -1,5 +1,5 @@
 """Audit logger — append-only JSONL."""
-import json
+import asyncio, json
 from datetime import datetime, timezone
 
 
@@ -15,8 +15,16 @@ class AuditLog:
                  "user": user, "action": action, "path": path, "status": status}
         if detail:
             entry["detail"] = detail
+        line = json.dumps(entry) + "\n"
+        try:
+            loop = asyncio.get_running_loop()
+            loop.run_in_executor(None, self._write, line)
+        except RuntimeError:
+            self._write(line)
+
+    def _write(self, line):
         try:
             with open(self.path, "a") as f:
-                f.write(json.dumps(entry) + "\n")
+                f.write(line)
         except OSError:
             pass  # Don't crash proxy if audit write fails

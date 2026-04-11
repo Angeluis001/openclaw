@@ -15,7 +15,7 @@ def main():
 
     au = sub.add_parser("add-user", help="Add a user to config")
     au.add_argument("name")
-    au.add_argument("role", choices=["admin", "user", "guest"])
+    au.add_argument("role")
     au.add_argument("-c", "--config", default="config/guard.yaml")
     au.add_argument("-t", "--token", help="Specify token (auto-generated if omitted)")
 
