@@ -271,6 +271,7 @@ const TOOL_EVENT_RECIPIENT_FINAL_GRACE_MS = 30 * 1000;
 const AGENT_LIFECYCLE_ERROR_RETRY_GRACE_MS = 15_000;
 
 export const SPAWNED_BY_CACHE_CAP = 1024;
+export const SPAWNED_BY_MISS_REFETCH_MS = 500;
 
 export function createSessionEventSubscriberRegistry(): SessionEventSubscriberRegistry {
   const connIds = new Set<string>();
@@ -492,11 +493,14 @@ export function createAgentEventHandler({
   };
 
   // Positive-only cache: spawnedBy is immutable once set, so a cached string
-  // never goes stale; caching null would race with async plugin patch flows.
-  // Fast path: only subagent/acp keys can carry lineage (mirrors
-  // supportsSpawnLineage in sessions-patch.ts). Bounded FIFO cap prevents
-  // monotonic growth in long-running gateways.
+  // never goes stale. Fast path: only subagent/acp keys can carry lineage
+  // (mirrors supportsSpawnLineage in sessions-patch.ts). Bounded FIFO cap
+  // prevents monotonic growth. Misses are negative-cached for a short window
+  // so pre-patch streaming events do not re-walk the session store per delta;
+  // the window is short enough that async plugin patches land on the next
+  // lookup.
   const spawnedByCache = new Map<string, string>();
+  const spawnedByMissAt = new Map<string, number>();
   const resolveSpawnedBy = (sessionKey: string): string | null => {
     const cached = spawnedByCache.get(sessionKey);
     if (cached !== undefined) {
@@ -505,10 +509,15 @@ export function createAgentEventHandler({
     if (!isSubagentSessionKey(sessionKey) && !isAcpSessionKey(sessionKey)) {
       return null;
     }
+    const lastMiss = spawnedByMissAt.get(sessionKey);
+    if (lastMiss !== undefined && Date.now() - lastMiss < SPAWNED_BY_MISS_REFETCH_MS) {
+      return null;
+    }
     try {
       const row = loadGatewaySessionRow(sessionKey);
       const val = row?.spawnedBy ?? null;
       if (val !== null) {
+        spawnedByMissAt.delete(sessionKey);
         if (spawnedByCache.size >= SPAWNED_BY_CACHE_CAP) {
           const oldest = spawnedByCache.keys().next().value;
           if (oldest !== undefined) {
@@ -516,6 +525,8 @@ export function createAgentEventHandler({
           }
         }
         spawnedByCache.set(sessionKey, val);
+      } else {
+        spawnedByMissAt.set(sessionKey, Date.now());
       }
       return val;
     } catch {
@@ -683,6 +694,7 @@ export function createAgentEventHandler({
       // recreation (deterministic ACP binding keys) would otherwise serve the
       // previous run's spawnedBy until FIFO eviction pushes it out.
       spawnedByCache.delete(sessionKey);
+      spawnedByMissAt.delete(sessionKey);
     }
   };
 

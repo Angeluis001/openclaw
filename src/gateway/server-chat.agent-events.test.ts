@@ -1737,6 +1737,40 @@ describe("agent event handler", () => {
       expect(latePatchedCall).toBeDefined();
     });
 
+    it("collapses pre-patch miss bursts to one load within the refetch window", () => {
+      vi.mocked(loadGatewaySessionRow).mockReturnValue({
+        key: "agent:coder:subagent:burst",
+        kind: "direct",
+        updatedAt: null,
+      });
+
+      vi.useFakeTimers();
+      vi.setSystemTime(50_000);
+
+      const { handler, chatRunState } = createHarness({
+        resolveSessionKeyForRun: () => "agent:coder:subagent:burst",
+      });
+
+      // Fire five events back-to-back (each inside the 500 ms negative-cache
+      // window). Only the first should hit loadGatewaySessionRow; the rest
+      // should short-circuit on the miss timestamp.
+      for (let seq = 1; seq <= 5; seq++) {
+        chatRunState.registry.add(`run-burst-${seq}`, {
+          sessionKey: "agent:coder:subagent:burst",
+          clientRunId: `client-burst-${seq}`,
+        });
+        handler({
+          runId: `run-burst-${seq}`,
+          seq: 1,
+          stream: "assistant",
+          ts: 50_000 + seq,
+          data: { text: `m${seq}` },
+        });
+      }
+
+      expect(loadGatewaySessionRow).toHaveBeenCalledTimes(1);
+    });
+
     it("evicts oldest entry when spawnedByCache fills past the cap", () => {
       // Return a row with spawnedBy for every distinct session key so each
       // new key fills one cache slot.
