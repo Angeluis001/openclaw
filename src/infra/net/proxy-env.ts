@@ -137,12 +137,12 @@ export function matchesNoProxy(targetUrl: string, env: NodeJS.ProcessEnv = proce
     }
 
     if (entryPort && entryPort !== targetPort) {
-      continue;
     }
 
     // Mirror undici: strip optional leading `*` followed by `.` so both
-    // `.example.com` and `*.example.com` normalize to `example.com`.
-    const normalizedEntry = entryHost.replace(/^\*?\./, "");
+    // Mirror undici: strip optional leading `*` followed by `.` so both
+    // `.example.com` and `*.example.com` normalize to `example.com`. That also
+    // means apex hosts still match those entries after normalization.
     if (!normalizedEntry) {
       continue;
     }
