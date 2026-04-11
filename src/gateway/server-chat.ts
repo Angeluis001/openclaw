@@ -679,6 +679,10 @@ export function createAgentEventHandler({
           { dropIfSlow: true },
         );
       }
+      // Drop cached lineage before the key can be reused: sessions.delete +
+      // recreation (deterministic ACP binding keys) would otherwise serve the
+      // previous run's spawnedBy until FIFO eviction pushes it out.
+      spawnedByCache.delete(sessionKey);
     }
   };
 

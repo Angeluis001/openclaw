@@ -1775,6 +1775,60 @@ describe("agent event handler", () => {
       expect(loadsAfter).toBeGreaterThan(loadsBefore);
     });
 
+    it("clears cache on terminal lifecycle so a reused session key sees fresh lineage", () => {
+      const sessionKey = "agent:tool:acp:binding:telegram:user:deadbeef";
+      vi.mocked(loadGatewaySessionRow)
+        .mockReturnValueOnce({
+          key: sessionKey,
+          kind: "direct",
+          updatedAt: null,
+          spawnedBy: "agent:conductor:task:parent-A",
+        })
+        .mockReturnValue({
+          key: sessionKey,
+          kind: "direct",
+          updatedAt: null,
+          spawnedBy: "agent:conductor:task:parent-B",
+        });
+
+      const { broadcast, handler, chatRunState } = createHarness({
+        resolveSessionKeyForRun: () => sessionKey,
+      });
+
+      // Run A caches parent-A.
+      chatRunState.registry.add("run-A", { sessionKey, clientRunId: "client-A" });
+      handler({
+        runId: "run-A",
+        seq: 1,
+        stream: "assistant",
+        ts: Date.now(),
+        data: { text: "first" },
+      });
+      handler({
+        runId: "run-A",
+        seq: 2,
+        stream: "lifecycle",
+        ts: Date.now(),
+        data: { phase: "end" },
+      });
+
+      // Run B (same sessionKey, deleted+recreated by sessions.delete +
+      // deterministic ACP binding key) must see parent-B, not cached parent-A.
+      chatRunState.registry.add("run-B", { sessionKey, clientRunId: "client-B" });
+      handler({
+        runId: "run-B",
+        seq: 1,
+        stream: "assistant",
+        ts: Date.now(),
+        data: { text: "second" },
+      });
+
+      const chatCalls = chatBroadcastCalls(broadcast);
+      const runBDelta = chatCalls.find(([, p]) => p.runId === "client-B" && p.state === "delta");
+      expect(runBDelta).toBeDefined();
+      expect(runBDelta![1].spawnedBy).toBe("agent:conductor:task:parent-B");
+    });
+
     it("resolves spawnedBy from session row only once per sessionKey", () => {
       vi.mocked(loadGatewaySessionRow).mockReturnValue({
         key: "agent:coder:subagent:cached",
