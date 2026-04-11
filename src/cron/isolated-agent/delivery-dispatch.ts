@@ -1,4 +1,5 @@
 import { countActiveDescendantRuns } from "../../agents/subagent-registry-read.js";
+import type { ReplyPayload } from "../../auto-reply/reply-payload.js";
 import {
   isSilentReplyText,
   SILENT_REPLY_TOKEN,
@@ -6,7 +7,6 @@ import {
   stripLeadingSilentToken,
   stripSilentToken,
 } from "../../auto-reply/tokens.js";
-import type { ReplyPayload } from "../../auto-reply/types.js";
 import type { CliDeps } from "../../cli/outbound-send-deps.js";
 import {
   resolveAgentMainSessionKey,
