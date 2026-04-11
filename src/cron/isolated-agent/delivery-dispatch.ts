@@ -454,7 +454,7 @@ export async function dispatchCronDelivery(
           }
           return { ...p, text };
         })
-        .filter((p) => (p.text ?? "").trim().length > 0);
+        .filter((p) => p.text == null || p.text.trim().length > 0);
       if (payloadsForDelivery.length === 0) {
         return await finishSilentReplyDelivery();
       }

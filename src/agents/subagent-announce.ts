@@ -387,8 +387,9 @@ export async function runSubagentAnnounceFlow(params: {
         }
       }
 
-      // Strip leading/embedded NO_REPLY tokens so glued text like
-      // "NO_REPLYhello" is cleaned (mirrors normalize-reply.ts logic).
+      // Strip leading-glued tokens (e.g. "NO_REPLYhello") and trailing tokens
+      // (e.g. "Summary.\n\nNO_REPLY") so mixed-content replies are cleaned up
+      // before the silence check (mirrors normalize-reply.ts logic).
       if (reply && startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
         reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
       }
