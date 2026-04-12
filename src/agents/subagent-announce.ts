@@ -408,6 +408,11 @@ export async function runSubagentAnnounceFlow(params: {
           if (reply.includes(SILENT_REPLY_TOKEN)) {
             reply = stripSilentToken(reply, SILENT_REPLY_TOKEN);
           }
+          // Re-check: repeated tokens like "NO_REPLY NO_REPLY" can strip
+          // down to an exact sentinel or empty string.
+          if (isSilentReplyText(reply, SILENT_REPLY_TOKEN) || isAnnounceSkip(reply)) {
+            return true;
+          }
         } else {
           return true;
         }

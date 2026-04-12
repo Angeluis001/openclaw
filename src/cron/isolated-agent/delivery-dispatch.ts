@@ -456,7 +456,9 @@ export async function dispatchCronDelivery(
             if (text.includes(SILENT_REPLY_TOKEN)) {
               text = stripSilentToken(text, SILENT_REPLY_TOKEN);
             }
-            if (!text.trim()) {
+            // Re-check after stripping: repeated tokens like "NO_REPLY NO_REPLY"
+            // can strip down to an exact sentinel or empty string.
+            if (!text.trim() || isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
               text = undefined;
             }
           }
