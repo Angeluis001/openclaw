@@ -145,14 +145,12 @@ function stripAndClassifyReply(text: string): string | null {
   }
   while (result.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
     const stripped = stripSilentToken(result, SILENT_REPLY_TOKEN);
-    if (stripped === result) break;
+    if (stripped === result) {
+      break;
+    }
     result = stripped;
   }
-  if (
-    !result.trim() ||
-    isSilentReplyText(result, SILENT_REPLY_TOKEN) ||
-    isAnnounceSkip(result)
-  ) {
+  if (!result.trim() || isSilentReplyText(result, SILENT_REPLY_TOKEN) || isAnnounceSkip(result)) {
     return null;
   }
   return result;
@@ -414,9 +412,9 @@ export async function runSubagentAnnounceFlow(params: {
         }
       }
 
-      // Check exact-silent / announce-skip BEFORE stripping so that
-      // intentional "NO_REPLY" replies trigger the fallback/suppress path
-      // instead of being emptied by the strip loop first.
+      // Exact NO_REPLY / announce-skip — handle BEFORE any stripping so
+      // intentional exact replies (including whitespace-padded " NO_REPLY ")
+      // trigger the fallback/suppress path instead of being emptied first.
       if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
         if (fallbackReply && !fallbackIsSilent) {
           const cleaned = stripAndClassifyReply(fallbackReply);
@@ -427,14 +425,12 @@ export async function runSubagentAnnounceFlow(params: {
         } else {
           return true;
         }
-      }
-
-      // Strip leading-glued tokens (e.g. "NO_REPLYhello") and trailing tokens
-      // (e.g. "Summary.\n\nNO_REPLY") from non-exact-silent mixed-content
-      // replies so sentinels don't leak into announcement findings.
-      // This block only fires when reply was non-empty and non-exact-silent
-      // before stripping, so originally-empty output is not affected.
-      if (reply && !isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
+      } else if (reply) {
+        // Strip leading-glued tokens (e.g. "NO_REPLYhello") and trailing
+        // tokens (e.g. "Summary.\n\nNO_REPLY") from mixed-content replies
+        // only.  This branch is unreachable for exact-silent replies, so
+        // whitespace-padded " NO_REPLY " can never be emptied by the strip
+        // loop.
         const cleaned = stripAndClassifyReply(reply);
         if (cleaned === null) {
           if (fallbackReply && !fallbackIsSilent) {
