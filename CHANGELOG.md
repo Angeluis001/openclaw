@@ -11,6 +11,10 @@ Docs: https://docs.openclaw.ai
 - Docs/providers: expand bundled provider docs with richer capability, env-var, and setup guidance across provider pages.
 - Docs/memory-wiki: add the recommended QMD + bridge-mode hybrid recipe plus zero-artifact troubleshooting guidance for `memory-wiki` bridge setups. (#63165) Thanks @sercada and @vincentkoc.
 
+### Changes
+
+- Slack/monitor: add `ignoreOtherMentions` channel option to skip messages that mention other users or bots without mentioning the configured bot, reducing noise in busy channels. (#55570) Thanks @pingren.
+
 ### Fixes
 
 - CLI/update: respawn tracked plugin refresh from the updated entrypoint after package self-updates so `openclaw update` stops failing on stale hashed `dist/install.runtime-*.js` chunk imports. (#65471)
