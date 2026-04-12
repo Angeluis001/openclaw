@@ -135,8 +135,6 @@ export async function updateSessionStoreAfterAgentRun(params: {
     const useFallback = !modelChanged && !hasCurrentUsage;
     next.inputTokens = input ?? (useFallback ? entry.inputTokens : undefined);
     next.outputTokens = output ?? (useFallback ? entry.outputTokens : undefined);
-    const prevEstimate = entry.totalTokensEstimate;
-    const prevTotal = entry.totalTokens;
 
     const hasFreshContextSnapshot =
       hasNonzeroUsage(lastCallUsage) || (typeof promptTokens === "number" && promptTokens >= 0);
@@ -154,11 +152,6 @@ export async function updateSessionStoreAfterAgentRun(params: {
       next.totalTokensFresh = false;
       if (modelChanged) {
         next.totalTokensEstimate = undefined;
-      } else {
-        const fallback = prevEstimate ?? prevTotal;
-        if (fallback !== undefined && fallback > 0) {
-          next.totalTokensEstimate = fallback;
-        }
       }
     }
     next.cacheRead = usage?.cacheRead ?? (useFallback ? entry.cacheRead : undefined);

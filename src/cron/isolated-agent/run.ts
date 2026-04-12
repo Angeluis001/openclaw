@@ -552,8 +552,6 @@ async function finalizeCronRun(params: {
       input_tokens: input,
       output_tokens: output,
     };
-    const prevEstimate = prepared.cronSession.sessionEntry.totalTokensEstimate;
-    const prevTotal = preRunTotalTokens;
 
     const lastCallUsage = finalRunResult.meta?.agentMeta?.lastCallUsage;
     const hasFreshContextSnapshot =
@@ -573,11 +571,6 @@ async function finalizeCronRun(params: {
       prepared.cronSession.sessionEntry.totalTokensFresh = false;
       if (modelChanged) {
         prepared.cronSession.sessionEntry.totalTokensEstimate = undefined;
-      } else {
-        const fallback = prevEstimate ?? prevTotal;
-        if (fallback !== undefined && fallback > 0) {
-          prepared.cronSession.sessionEntry.totalTokensEstimate = fallback;
-        }
       }
       telemetryUsage.total_tokens = totalTokens === 0 ? 0 : undefined;
     }

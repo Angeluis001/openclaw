@@ -150,9 +150,6 @@ export async function persistSessionUsageUpdate(params: {
             updatedAt: Date.now(),
           };
 
-          const prevEstimate = entry.totalTokensEstimate;
-          const prevTotal = entry.totalTokens;
-
           if (
             typeof totalTokens === "number" &&
             Number.isFinite(totalTokens) &&
@@ -166,12 +163,6 @@ export async function persistSessionUsageUpdate(params: {
             patch.totalTokensFresh = false;
             if (modelChanged) {
               patch.totalTokensEstimate = undefined;
-            } else {
-              // Preserve previous totalTokensEstimate from the best available previous value.
-              const fallback = prevEstimate ?? prevTotal;
-              if (fallback !== undefined && fallback > 0) {
-                patch.totalTokensEstimate = fallback;
-              }
             }
           }
           const hasCurrentUsage =

@@ -523,19 +523,12 @@ export function buildStatusMessage(args: StatusArgs): string {
     );
     if (logUsage) {
       const candidate = logUsage.promptTokens || logUsage.total;
-      const hasZeroEstimate = entry?.totalTokensEstimate === 0;
 
-      // Session transcript is authoritative — always prefer it over the store
-      // when it provides a larger prompt-size or total tokens.
-      const shouldFallbackToTranscript =
-        (freshTotal === undefined || candidate > freshTotal) &&
-        (entry?.totalTokensEstimate === undefined ||
-          (candidate > 0 && (hasZeroEstimate || candidate > entry.totalTokensEstimate))) &&
-        (!totalTokens || totalTokens === 0 || candidate > totalTokens);
-
-      if (shouldFallbackToTranscript) {
+      // Session transcript is authoritative — always prefer it over the store.
+      if (logUsage.totalTokensFresh) {
         totalTokens = candidate;
       }
+
       if (!entry?.model && logUsage.model) {
         const slashIndex = logUsage.model.indexOf("/");
         if (slashIndex > 0) {
