@@ -387,18 +387,9 @@ export async function runSubagentAnnounceFlow(params: {
         }
       }
 
-      // Strip leading-glued tokens (e.g. "NO_REPLYhello") and trailing tokens
-      // (e.g. "Summary.\n\nNO_REPLY") so mixed-content replies are cleaned up
-      // before the silence check (mirrors normalize-reply.ts logic).
-      if (reply && startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
-        reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
-      }
-      while (reply && reply.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
-        const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
-        if (stripped === reply) break;
-        reply = stripped;
-      }
-
+      // Check exact-silent / announce-skip BEFORE stripping so that
+      // intentional "NO_REPLY" replies trigger the fallback/suppress path
+      // instead of being emptied by the strip loop first.
       if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
         if (fallbackReply && !fallbackIsSilent) {
           reply = fallbackReply;
@@ -423,6 +414,20 @@ export async function runSubagentAnnounceFlow(params: {
           }
         } else {
           return true;
+        }
+      }
+
+      // Strip leading-glued tokens (e.g. "NO_REPLYhello") and trailing tokens
+      // (e.g. "Summary.\n\nNO_REPLY") from non-exact-silent mixed-content
+      // replies so sentinels don't leak into announcement findings.
+      if (reply && !isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
+        if (startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
+          reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
+        }
+        while (reply && reply.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
+          const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+          if (stripped === reply) break;
+          reply = stripped;
         }
       }
     }
