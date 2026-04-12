@@ -453,11 +453,13 @@ export async function dispatchCronDelivery(
             if (startsWithSilentToken(text, SILENT_REPLY_TOKEN)) {
               text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
             }
-            if (text.includes(SILENT_REPLY_TOKEN)) {
-              text = stripSilentToken(text, SILENT_REPLY_TOKEN);
+            // Strip all trailing sentinel occurrences (stripSilentToken
+            // removes one per call; loop until stable).
+            while (text.includes(SILENT_REPLY_TOKEN)) {
+              const stripped = stripSilentToken(text, SILENT_REPLY_TOKEN);
+              if (stripped === text) break;
+              text = stripped;
             }
-            // Re-check after stripping: repeated tokens like "NO_REPLY NO_REPLY"
-            // can strip down to an exact sentinel or empty string.
             if (!text.trim() || isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
               text = undefined;
             }
@@ -688,8 +690,10 @@ export async function dispatchCronDelivery(
     if (startsWithSilentToken(synthesizedText, SILENT_REPLY_TOKEN)) {
       synthesizedText = stripLeadingSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
     }
-    if (synthesizedText.includes(SILENT_REPLY_TOKEN)) {
-      synthesizedText = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+    while (synthesizedText.includes(SILENT_REPLY_TOKEN)) {
+      const stripped = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+      if (stripped === synthesizedText) break;
+      synthesizedText = stripped;
     }
     if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
       return await finishSilentReplyDelivery();

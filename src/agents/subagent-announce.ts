@@ -393,8 +393,10 @@ export async function runSubagentAnnounceFlow(params: {
       if (reply && startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
         reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
       }
-      if (reply && reply.includes(SILENT_REPLY_TOKEN)) {
-        reply = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+      while (reply && reply.includes(SILENT_REPLY_TOKEN)) {
+        const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+        if (stripped === reply) break;
+        reply = stripped;
       }
 
       if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
@@ -405,12 +407,18 @@ export async function runSubagentAnnounceFlow(params: {
           if (startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
             reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
           }
-          if (reply.includes(SILENT_REPLY_TOKEN)) {
-            reply = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+          while (reply.includes(SILENT_REPLY_TOKEN)) {
+            const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+            if (stripped === reply) break;
+            reply = stripped;
           }
-          // Re-check: repeated tokens like "NO_REPLY NO_REPLY" can strip
-          // down to an exact sentinel or empty string.
-          if (isSilentReplyText(reply, SILENT_REPLY_TOKEN) || isAnnounceSkip(reply)) {
+          // If stripping left nothing or an exact sentinel, the fallback
+          // is semantically silent — skip rather than announcing "(no output)".
+          if (
+            !reply.trim() ||
+            isSilentReplyText(reply, SILENT_REPLY_TOKEN) ||
+            isAnnounceSkip(reply)
+          ) {
             return true;
           }
         } else {
