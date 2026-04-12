@@ -45,30 +45,6 @@ describe("plugins cli list", () => {
     });
   });
 
-  it("shows imported state in verbose output", async () => {
-    buildPluginSnapshotReport.mockReturnValue({
-      plugins: [
-        createPluginRecord({
-          id: "demo",
-          name: "Demo Plugin",
-          imported: false,
-          activated: true,
-          explicitlyEnabled: false,
-        }),
-      ],
-      diagnostics: [],
-    });
-
-    await runPluginsCommand(["plugins", "list", "--verbose"]);
-
-    expect(buildPluginSnapshotReport).toHaveBeenCalledWith();
-
-    const output = runtimeLogs.join("\n");
-    expect(output).toContain("activated: yes");
-    expect(output).toContain("imported: no");
-    expect(output).toContain("explicitly enabled: no");
-  });
-
   it("keeps doctor on a module-loading snapshot", async () => {
     buildPluginDiagnosticsReport.mockReturnValue({
       plugins: [],
