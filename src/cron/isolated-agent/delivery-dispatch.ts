@@ -7,6 +7,7 @@ import {
   stripLeadingSilentToken,
   stripSilentToken,
 } from "../../auto-reply/tokens.js";
+import { hasReplyPayloadContent } from "../../interactive/payload.js";
 import type { CliDeps } from "../../cli/outbound-send-deps.js";
 import {
   resolveAgentMainSessionKey,
@@ -437,24 +438,33 @@ export async function dispatchCronDelivery(
             ? [{ text: synthesizedText }]
             : [];
       // Suppress NO_REPLY sentinel so it never leaks to external channels.
-      // First drop exact-match silent payloads, then strip leading/embedded
-      // tokens from surviving payloads (mirrors normalize-reply.ts logic).
+      // For exact-match silent text, clear it (preserve media/interactive);
+      // for mixed-content text, strip leading/embedded tokens.  Drop payloads
+      // only when no content remains (mirrors normalize-reply.ts logic).
       const payloadsForDelivery = rawPayloads
-        .filter((p) => !isSilentReplyText(p.text, SILENT_REPLY_TOKEN))
         .map((p) => {
           if (!p.text) {
             return p;
           }
-          let text = p.text;
-          if (startsWithSilentToken(text, SILENT_REPLY_TOKEN)) {
-            text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
-          }
-          if (text.includes(SILENT_REPLY_TOKEN)) {
-            text = stripSilentToken(text, SILENT_REPLY_TOKEN);
+          let text: string | undefined = p.text;
+          if (isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
+            text = undefined;
+          } else {
+            if (startsWithSilentToken(text, SILENT_REPLY_TOKEN)) {
+              text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
+            }
+            if (text.includes(SILENT_REPLY_TOKEN)) {
+              text = stripSilentToken(text, SILENT_REPLY_TOKEN);
+            }
+            if (!text.trim()) {
+              text = undefined;
+            }
           }
           return { ...p, text };
         })
-        .filter((p) => p.text == null || p.text.trim().length > 0);
+        .filter((p) =>
+          hasReplyPayloadContent(p, { trimText: true }),
+        );
       if (payloadsForDelivery.length === 0) {
         return await finishSilentReplyDelivery();
       }

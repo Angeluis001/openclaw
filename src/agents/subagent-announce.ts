@@ -400,6 +400,14 @@ export async function runSubagentAnnounceFlow(params: {
       if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
         if (fallbackReply && !fallbackIsSilent) {
           reply = fallbackReply;
+          // Re-run stripping on the fallback — it may also contain
+          // glued/embedded NO_REPLY tokens (e.g. "NO_REPLYsummary").
+          if (startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
+            reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
+          }
+          if (reply.includes(SILENT_REPLY_TOKEN)) {
+            reply = stripSilentToken(reply, SILENT_REPLY_TOKEN);
+          }
         } else {
           return true;
         }
