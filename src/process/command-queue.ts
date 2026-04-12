@@ -89,6 +89,9 @@ function getQueueState() {
   if (!state.activeTaskWaiters) {
     state.activeTaskWaiters = new Set<ActiveTaskWaiter>();
   }
+  if (state.defaultSessionLaneMaxConcurrent == null) {
+    state.defaultSessionLaneMaxConcurrent = 1;
+  }
   return state;
 }
 
