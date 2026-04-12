@@ -39,6 +39,7 @@ import type { EmbedSandboxMode } from "../embed-sandbox.ts";
 import { icons } from "../icons.ts";
 import { toSanitizedMarkdownHtml } from "../markdown.ts";
 import type { SidebarContent } from "../sidebar-content.ts";
+import { normalizeLowercaseStringOrEmpty } from "../string-coerce.ts";
 import { detectTextDirection } from "../text-direction.ts";
 import type { GatewaySessionRow, SessionsListResult } from "../types.ts";
 import type { ChatItem, MessageGroup, ToolCard } from "../types/chat-types.ts";
@@ -94,6 +95,7 @@ export type ChatProps = {
   getDraft?: () => string;
   onDraftChange: (next: string) => void;
   onRequestUpdate?: () => void;
+  slashCommands?: readonly SlashCommandDef[] | null;
   onSend: () => void;
   onAbort?: () => void;
   onQueueRemove: (id: string) => void;
@@ -292,6 +294,8 @@ interface ChatEphemeralState {
   slashMenuMode: "command" | "args";
   slashMenuCommand: SlashCommandDef | null;
   slashMenuArgItems: string[];
+  slashMenuValue: string;
+  slashMenuCommandsSignature: string;
   searchOpen: boolean;
   searchQuery: string;
   pinnedExpanded: boolean;
@@ -307,6 +311,8 @@ function createChatEphemeralState(): ChatEphemeralState {
     slashMenuMode: "command",
     slashMenuCommand: null,
     slashMenuArgItems: [],
+    slashMenuValue: "",
+    slashMenuCommandsSignature: "",
     searchOpen: false,
     searchQuery: "",
     pinnedExpanded: false,
@@ -727,13 +733,40 @@ function resetSlashMenuState(): void {
   vs.slashMenuItems = [];
 }
 
-function updateSlashMenu(value: string, requestUpdate: () => void): void {
+function getSlashMenuCommandsSignature(
+  availableCommands?: readonly SlashCommandDef[] | null,
+): string {
+  if (!availableCommands?.length) {
+    return "";
+  }
+  return availableCommands
+    .map((command) =>
+      [
+        command.name,
+        command.description,
+        command.args ?? "",
+        command.executeLocal ? "local" : "remote",
+        command.aliases?.join(",") ?? "",
+        command.argOptions?.join(",") ?? "",
+      ].join("|"),
+    )
+    .join("||");
+}
+
+function updateSlashMenu(
+  value: string,
+  requestUpdate: () => void,
+  availableCommands?: readonly SlashCommandDef[] | null,
+): void {
+  vs.slashMenuValue = value;
+  vs.slashMenuCommandsSignature = getSlashMenuCommandsSignature(availableCommands);
+  const commands = availableCommands?.length ? availableCommands : SLASH_COMMANDS;
   // Arg mode: /command <partial-arg>
   const argMatch = value.match(/^\/(\S+)\s(.*)$/);
   if (argMatch) {
-    const cmdName = argMatch[1].toLowerCase();
-    const argFilter = argMatch[2].toLowerCase();
-    const cmd = SLASH_COMMANDS.find((c) => c.name === cmdName);
+    const cmdName = normalizeLowercaseStringOrEmpty(argMatch[1]);
+    const argFilter = normalizeLowercaseStringOrEmpty(argMatch[2]);
+    const cmd = commands.find((c) => c.name === cmdName);
     if (cmd?.argOptions?.length) {
       const filtered = argFilter
         ? cmd.argOptions.filter((opt) => opt.toLowerCase().startsWith(argFilter))
@@ -758,7 +791,7 @@ function updateSlashMenu(value: string, requestUpdate: () => void): void {
   // Command mode: /partial-command
   const match = value.match(/^\/(\S*)$/);
   if (match) {
-    const items = getSlashCommandCompletions(match[1]);
+    const items = getSlashCommandCompletions(match[1], commands);
     vs.slashMenuItems = items;
     vs.slashMenuOpen = items.length > 0;
     vs.slashMenuIndex = 0;
@@ -770,6 +803,14 @@ function updateSlashMenu(value: string, requestUpdate: () => void): void {
     resetSlashMenuState();
   }
   requestUpdate();
+}
+
+function syncSlashMenuFromProps(props: ChatProps): void {
+  const commandsSignature = getSlashMenuCommandsSignature(props.slashCommands);
+  if (vs.slashMenuValue === props.draft && vs.slashMenuCommandsSignature === commandsSignature) {
+    return;
+  }
+  updateSlashMenu(props.draft, () => {}, props.slashCommands);
 }
 
 function selectSlashCommand(
@@ -1118,6 +1159,7 @@ function renderSlashMenu(
 }
 
 export function renderChat(props: ChatProps) {
+  syncSlashMenuFromProps(props);
   const canCompose = props.connected;
   const isBusy = props.sending || props.stream !== null;
   const canAbort = Boolean(props.canAbort && props.onAbort);
@@ -1413,7 +1455,7 @@ export function renderChat(props: ChatProps) {
   const handleInput = (e: Event) => {
     const target = e.target as HTMLTextAreaElement;
     adjustTextareaHeight(target);
-    updateSlashMenu(target.value, requestUpdate);
+    updateSlashMenu(target.value, requestUpdate, props.slashCommands);
     inputHistory.reset();
     props.onDraftChange(target.value);
   };

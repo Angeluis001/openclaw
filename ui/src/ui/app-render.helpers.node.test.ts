@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-const { refreshChatMock, refreshChatAvatarMock, loadChatHistoryMock, loadSessionsMock } =
-  vi.hoisted(() => ({
-    refreshChatMock: vi.fn(),
-    refreshChatAvatarMock: vi.fn(),
-    loadChatHistoryMock: vi.fn(),
-    loadSessionsMock: vi.fn(),
-  }));
+const {
+  refreshChatMock,
+  refreshChatAvatarMock,
+  loadChatHistoryMock,
+  loadSessionsMock,
+  loadChatCommandCatalogMock,
+} = vi.hoisted(() => ({
+  refreshChatMock: vi.fn(),
+  refreshChatAvatarMock: vi.fn(),
+  loadChatHistoryMock: vi.fn(),
+  loadSessionsMock: vi.fn(),
+  loadChatCommandCatalogMock: vi.fn(),
+}));
 
 vi.mock("./app-chat.ts", () => ({
   refreshChat: refreshChatMock,
@@ -20,12 +26,17 @@ vi.mock("./controllers/sessions.ts", () => ({
   loadSessions: loadSessionsMock,
 }));
 
+vi.mock("./controllers/commands.ts", () => ({
+  loadChatCommandCatalog: loadChatCommandCatalogMock,
+}));
+
 import {
   isCronSessionKey,
   parseSessionKey,
   resolveAssistantAttachmentAuthToken,
   resolveSessionDisplayName,
   switchChatSession,
+  toggleCommandPalette,
 } from "./app-render.helpers.ts";
 import type { AppViewState } from "./app-view-state.ts";
 import type { SessionsListResult } from "./types.ts";
@@ -395,6 +406,7 @@ describe("switchChatSession", () => {
     refreshChatAvatarMock.mockResolvedValue(undefined);
     loadChatHistoryMock.mockResolvedValue(undefined);
     loadSessionsMock.mockResolvedValue(undefined);
+    loadChatCommandCatalogMock.mockResolvedValue(undefined);
 
     switchChatSession(state, "agent:main:test-b");
     await Promise.resolve();
@@ -403,11 +415,48 @@ describe("switchChatSession", () => {
     expect(state.chatSideResultTerminalRuns.size).toBe(0);
     expect(refreshChatAvatarMock).toHaveBeenCalledWith(state);
     expect(loadChatHistoryMock).toHaveBeenCalledWith(state);
+    expect(loadChatCommandCatalogMock).toHaveBeenCalledWith(state, "main");
     expect(loadSessionsMock).toHaveBeenCalledWith(state, {
       activeMinutes: 0,
       limit: 0,
       includeGlobal: true,
       includeUnknown: true,
     });
+  });
+});
+
+describe("toggleCommandPalette", () => {
+  it("opens the palette and loads the runtime catalog for the active agent", () => {
+    const state = {
+      paletteOpen: false,
+      paletteQuery: "stale",
+      paletteActiveIndex: 4,
+      sessionKey: "agent:research:main",
+    } as unknown as AppViewState;
+
+    loadChatCommandCatalogMock.mockClear();
+
+    toggleCommandPalette(state);
+
+    expect(state.paletteOpen).toBe(true);
+    expect(state.paletteQuery).toBe("");
+    expect(state.paletteActiveIndex).toBe(0);
+    expect(loadChatCommandCatalogMock).toHaveBeenCalledWith(state, "research");
+  });
+
+  it("closes the palette without loading the runtime catalog", () => {
+    const state = {
+      paletteOpen: true,
+      paletteQuery: "office",
+      paletteActiveIndex: 1,
+      sessionKey: "main",
+    } as unknown as AppViewState;
+
+    loadChatCommandCatalogMock.mockClear();
+
+    toggleCommandPalette(state);
+
+    expect(state.paletteOpen).toBe(false);
+    expect(loadChatCommandCatalogMock).not.toHaveBeenCalled();
   });
 });

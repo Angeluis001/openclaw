@@ -11,10 +11,11 @@ import {
 } from "./chat-model-select-state.ts";
 import { refreshVisibleToolsEffectiveForCurrentSession } from "./controllers/agents.ts";
 import { ChatState, loadChatHistory } from "./controllers/chat.ts";
+import { loadChatCommandCatalog } from "./controllers/commands.ts";
 import { loadSessions } from "./controllers/sessions.ts";
 import { icons } from "./icons.ts";
 import { iconForTab, pathForTab, titleForTab, type Tab } from "./navigation.ts";
-import { parseAgentSessionKey } from "./session-key.ts";
+import { parseAgentSessionKey, resolveAgentIdFromSessionKey } from "./session-key.ts";
 import { normalizeLowercaseStringOrEmpty, normalizeOptionalString } from "./string-coerce.ts";
 import type { ThemeMode } from "./theme.ts";
 import {
@@ -44,6 +45,12 @@ type ChatRefreshHost = AppViewState & {
   updateComplete?: Promise<unknown>;
 };
 
+type CommandPaletteHost = Pick<
+  AppViewState,
+  "paletteOpen" | "paletteQuery" | "paletteActiveIndex" | "sessionKey"
+> &
+  Parameters<typeof loadChatCommandCatalog>[0];
+
 export function resolveAssistantAttachmentAuthToken(
   state: Pick<AppViewState, "settings" | "password">,
 ) {
@@ -65,6 +72,17 @@ function resolveSidebarChatSessionKey(state: AppViewState): string {
     return mainKey;
   }
   return "main";
+}
+
+export function toggleCommandPalette(state: CommandPaletteHost, opts?: { open?: boolean }) {
+  const nextOpen = opts?.open ?? !state.paletteOpen;
+  state.paletteOpen = nextOpen;
+  if (!nextOpen) {
+    return;
+  }
+  state.paletteQuery = "";
+  state.paletteActiveIndex = 0;
+  void loadChatCommandCatalog(state, resolveAgentIdFromSessionKey(state.sessionKey));
 }
 
 function resetChatStateForSessionSwitch(state: AppViewState, sessionKey: string) {
@@ -548,6 +566,7 @@ export function switchChatSession(state: AppViewState, nextSessionKey: string) {
     true,
   );
   void loadChatHistory(state as unknown as ChatState);
+  void loadChatCommandCatalog(state, resolveAgentIdFromSessionKey(nextSessionKey));
   void refreshSessionOptions(state);
 }
 

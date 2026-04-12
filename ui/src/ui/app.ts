@@ -29,6 +29,7 @@ import {
   handleFirstUpdated,
   handleUpdated,
 } from "./app-lifecycle.ts";
+import { toggleCommandPalette as toggleCommandPaletteInternal } from "./app-render.helpers.ts";
 import { renderApp } from "./app-render.ts";
 import {
   exportLogs as exportLogsInternal,
@@ -61,6 +62,7 @@ import {
   refreshVisibleToolsEffectiveForCurrentSession as refreshVisibleToolsEffectiveForCurrentSessionInternal,
 } from "./controllers/agents.ts";
 import { loadAssistantIdentity as loadAssistantIdentityInternal } from "./controllers/assistant-identity.ts";
+import { loadChatCommandCatalog as loadChatCommandCatalogInternal } from "./controllers/commands.ts";
 import type { DevicePairingList } from "./controllers/devices.ts";
 import type {
   DreamingStatus,
@@ -86,6 +88,7 @@ import type {
   ConfigSnapshot,
   ConfigUiHints,
   ChatModelOverride,
+  CommandCatalogResult,
   CronJob,
   CronRunLogEntry,
   CronStatus,
@@ -184,6 +187,12 @@ export class OpenClawApp extends LitElement {
   @state() chatModelOverrides: Record<string, ChatModelOverride | null> = {};
   @state() chatModelsLoading = false;
   @state() chatModelCatalog: ModelCatalogEntry[] = [];
+  @state() chatCommandCatalogLoading = false;
+  @state() chatCommandCatalogLoadingAgentId: string | null = null;
+  @state() chatCommandCatalogAgentId: string | null = null;
+  @state() chatCommandCatalogRequestId = 0;
+  @state() chatCommandCatalogError: string | null = null;
+  @state() chatCommandCatalogResult: CommandCatalogResult | null = null;
   @state() chatQueue: ChatQueueItem[] = [];
   @state() chatAttachments: ChatAttachment[] = [];
   @state() chatManualRefreshInFlight = false;
@@ -513,11 +522,7 @@ export class OpenClawApp extends LitElement {
   private globalKeydownHandler = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === "k") {
       e.preventDefault();
-      this.paletteOpen = !this.paletteOpen;
-      if (this.paletteOpen) {
-        this.paletteQuery = "";
-        this.paletteActiveIndex = 0;
-      }
+      toggleCommandPaletteInternal(this);
     }
   };
 
@@ -685,6 +690,12 @@ export class OpenClawApp extends LitElement {
       messageOverride,
       opts,
     );
+  }
+
+  async refreshChatCommandCatalog() {
+    await loadChatCommandCatalogInternal(this, resolveAgentIdFromSessionKey(this.sessionKey), {
+      force: true,
+    });
   }
 
   async handleWhatsAppStart(force: boolean) {
