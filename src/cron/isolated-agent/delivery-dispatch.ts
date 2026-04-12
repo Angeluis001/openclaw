@@ -7,7 +7,6 @@ import {
   stripLeadingSilentToken,
   stripSilentToken,
 } from "../../auto-reply/tokens.js";
-import { hasReplyPayloadContent } from "../../interactive/payload.js";
 import type { CliDeps } from "../../cli/outbound-send-deps.js";
 import {
   resolveAgentMainSessionKey,
@@ -18,6 +17,7 @@ import { sleepWithAbort } from "../../infra/backoff.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import type { OutboundDeliveryResult } from "../../infra/outbound/deliver.js";
 import { normalizeTargetForProvider } from "../../infra/outbound/target-normalization.js";
+import { hasReplyPayloadContent } from "../../interactive/payload.js";
 import { logWarn, logError } from "../../logger.js";
 import {
   normalizeLowercaseStringOrEmpty,
@@ -458,7 +458,9 @@ export async function dispatchCronDelivery(
             // insensitive check to match isSilentReplyText() semantics.
             while (text.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
               const stripped = stripSilentToken(text, SILENT_REPLY_TOKEN);
-              if (stripped === text) break;
+              if (stripped === text) {
+                break;
+              }
               text = stripped;
             }
             if (!text.trim() || isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
@@ -467,9 +469,7 @@ export async function dispatchCronDelivery(
           }
           return { ...p, text };
         })
-        .filter((p) =>
-          hasReplyPayloadContent(p, { trimText: true }),
-        );
+        .filter((p) => hasReplyPayloadContent(p, { trimText: true }));
       if (payloadsForDelivery.length === 0) {
         return await finishSilentReplyDelivery();
       }
@@ -693,7 +693,9 @@ export async function dispatchCronDelivery(
     }
     while (synthesizedText.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
       const stripped = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
-      if (stripped === synthesizedText) break;
+      if (stripped === synthesizedText) {
+        break;
+      }
       synthesizedText = stripped;
     }
     if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
