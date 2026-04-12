@@ -454,8 +454,9 @@ export async function dispatchCronDelivery(
               text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
             }
             // Strip all trailing sentinel occurrences (stripSilentToken
-            // removes one per call; loop until stable).
-            while (text.includes(SILENT_REPLY_TOKEN)) {
+            // removes one per call; loop until stable).  Use case-
+            // insensitive check to match isSilentReplyText() semantics.
+            while (text.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
               const stripped = stripSilentToken(text, SILENT_REPLY_TOKEN);
               if (stripped === text) break;
               text = stripped;
@@ -690,7 +691,7 @@ export async function dispatchCronDelivery(
     if (startsWithSilentToken(synthesizedText, SILENT_REPLY_TOKEN)) {
       synthesizedText = stripLeadingSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
     }
-    while (synthesizedText.includes(SILENT_REPLY_TOKEN)) {
+    while (synthesizedText.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
       const stripped = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
       if (stripped === synthesizedText) break;
       synthesizedText = stripped;

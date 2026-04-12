@@ -393,7 +393,7 @@ export async function runSubagentAnnounceFlow(params: {
       if (reply && startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
         reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
       }
-      while (reply && reply.includes(SILENT_REPLY_TOKEN)) {
+      while (reply && reply.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
         const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
         if (stripped === reply) break;
         reply = stripped;
@@ -407,7 +407,7 @@ export async function runSubagentAnnounceFlow(params: {
           if (startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
             reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
           }
-          while (reply.includes(SILENT_REPLY_TOKEN)) {
+          while (reply.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
             const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
             if (stripped === reply) break;
             reply = stripped;
