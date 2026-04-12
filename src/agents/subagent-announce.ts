@@ -131,6 +131,31 @@ function isWakeContinuationRun(runId: string): boolean {
   return stripWakeRunSuffixes(trimmed) !== trimmed;
 }
 
+/**
+ * Strip leading-glued and all trailing NO_REPLY tokens from text, then
+ * classify the result.  Returns the cleaned text, or `null` if the text
+ * is empty/exact-silent/announce-skip after stripping.
+ */
+function stripAndClassifyReply(text: string): string | null {
+  let result = text;
+  if (startsWithSilentToken(result, SILENT_REPLY_TOKEN)) {
+    result = stripLeadingSilentToken(result, SILENT_REPLY_TOKEN);
+  }
+  while (result.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
+    const stripped = stripSilentToken(result, SILENT_REPLY_TOKEN);
+    if (stripped === result) break;
+    result = stripped;
+  }
+  if (
+    !result.trim() ||
+    isSilentReplyText(result, SILENT_REPLY_TOKEN) ||
+    isAnnounceSkip(result)
+  ) {
+    return null;
+  }
+  return result;
+}
+
 async function wakeSubagentRunAfterDescendants(params: {
   runId: string;
   childSessionKey: string;
@@ -392,26 +417,11 @@ export async function runSubagentAnnounceFlow(params: {
       // instead of being emptied by the strip loop first.
       if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
         if (fallbackReply && !fallbackIsSilent) {
-          reply = fallbackReply;
-          // Re-run stripping on the fallback — it may also contain
-          // glued/embedded NO_REPLY tokens (e.g. "NO_REPLYsummary").
-          if (startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
-            reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
-          }
-          while (reply.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
-            const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
-            if (stripped === reply) break;
-            reply = stripped;
-          }
-          // If stripping left nothing or an exact sentinel, the fallback
-          // is semantically silent — skip rather than announcing "(no output)".
-          if (
-            !reply.trim() ||
-            isSilentReplyText(reply, SILENT_REPLY_TOKEN) ||
-            isAnnounceSkip(reply)
-          ) {
+          const cleaned = stripAndClassifyReply(fallbackReply);
+          if (cleaned === null) {
             return true;
           }
+          reply = cleaned;
         } else {
           return true;
         }
@@ -420,31 +430,22 @@ export async function runSubagentAnnounceFlow(params: {
       // Strip leading-glued tokens (e.g. "NO_REPLYhello") and trailing tokens
       // (e.g. "Summary.\n\nNO_REPLY") from non-exact-silent mixed-content
       // replies so sentinels don't leak into announcement findings.
+      // This block only fires when reply was non-empty and non-exact-silent
+      // before stripping, so originally-empty output is not affected.
       if (reply && !isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
-        if (startsWithSilentToken(reply, SILENT_REPLY_TOKEN)) {
-          reply = stripLeadingSilentToken(reply, SILENT_REPLY_TOKEN);
-        }
-        while (reply && reply.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
-          const stripped = stripSilentToken(reply, SILENT_REPLY_TOKEN);
-          if (stripped === reply) break;
-          reply = stripped;
-        }
-        // Re-check: sentinel-only content (e.g. "NO_REPLY NO_REPLY",
-        // "NO_REPLYNO_REPLY", "ANNOUNCE_SKIP NO_REPLY") can strip to
-        // empty/exact-silent/announce-skip.  Route through the same
-        // fallback-or-suppress logic.  This block only fires when reply
-        // was non-empty before stripping, so originally-empty output
-        // is not affected.
-        if (
-          !reply?.trim() ||
-          isSilentReplyText(reply, SILENT_REPLY_TOKEN) ||
-          isAnnounceSkip(reply)
-        ) {
+        const cleaned = stripAndClassifyReply(reply);
+        if (cleaned === null) {
           if (fallbackReply && !fallbackIsSilent) {
-            reply = fallbackReply;
+            const cleanedFallback = stripAndClassifyReply(fallbackReply);
+            if (cleanedFallback === null) {
+              return true;
+            }
+            reply = cleanedFallback;
           } else {
             return true;
           }
+        } else {
+          reply = cleaned;
         }
       }
     }
