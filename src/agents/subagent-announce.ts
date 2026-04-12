@@ -397,7 +397,7 @@ export async function runSubagentAnnounceFlow(params: {
         reply = stripSilentToken(reply, SILENT_REPLY_TOKEN);
       }
 
-      if (!reply?.trim() || isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
+      if (isAnnounceSkip(reply) || isSilentReplyText(reply, SILENT_REPLY_TOKEN)) {
         if (fallbackReply && !fallbackIsSilent) {
           reply = fallbackReply;
         } else {
