@@ -60,13 +60,15 @@ export function createSearxngWebSearchProvider(): WebSearchProviderPlugin {
     },
     applySelectionConfig: (config) => enablePluginInConfig(config, "searxng").config,
     runSetup: async (ctx) => {
-      await ctx.prompter.note(
-        [
-          "For the SearXNG JSON API to work, make sure your SearXNG instance",
-          "has the json format enabled in its settings.yml under search.formats.",
-        ].join("\n"),
-        "SearXNG setup",
-      );
+      if (!ctx.quickstartDefaults) {
+        await ctx.prompter.note(
+          [
+            "For the SearXNG JSON API to work, make sure your SearXNG instance",
+            "has the json format enabled in its settings.yml under search.formats.",
+          ].join("\n"),
+          "SearXNG setup",
+        );
+      }
       return ctx.config;
     },
     createTool: (ctx) => ({
