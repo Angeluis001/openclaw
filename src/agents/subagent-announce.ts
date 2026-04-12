@@ -429,6 +429,23 @@ export async function runSubagentAnnounceFlow(params: {
           if (stripped === reply) break;
           reply = stripped;
         }
+        // Re-check: sentinel-only content (e.g. "NO_REPLY NO_REPLY",
+        // "NO_REPLYNO_REPLY", "ANNOUNCE_SKIP NO_REPLY") can strip to
+        // empty/exact-silent/announce-skip.  Route through the same
+        // fallback-or-suppress logic.  This block only fires when reply
+        // was non-empty before stripping, so originally-empty output
+        // is not affected.
+        if (
+          !reply?.trim() ||
+          isSilentReplyText(reply, SILENT_REPLY_TOKEN) ||
+          isAnnounceSkip(reply)
+        ) {
+          if (fallbackReply && !fallbackIsSilent) {
+            reply = fallbackReply;
+          } else {
+            return true;
+          }
+        }
       }
     }
 
