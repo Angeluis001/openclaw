@@ -1,11 +1,18 @@
 {
-  "fallbackKeys": [],
-  "generatedAt": "2026-04-10T07:59:18.103Z",
+  "fallbackKeys": [
+    "dreaming.restartConfirmation.confirm",
+    "dreaming.restartConfirmation.failed",
+    "dreaming.restartConfirmation.restarting",
+    "dreaming.restartConfirmation.subtitle",
+    "dreaming.restartConfirmation.title",
+    "dreaming.restartConfirmation.warning"
+  ],
+  "generatedAt": "2026-04-11T14:41:36.175Z",
   "locale": "fr",
   "model": "gpt-5.4",
   "provider": "openai",
-  "sourceHash": "d3dce86843ee772df42bab6583100c3bb4095c71cb53d310a3faa84ae22a66de",
-  "totalKeys": 693,
+  "sourceHash": "7845482ea0386ad3bbe823699584d1b064be730ddc6f0e51e1b336abfae26a62",
+  "totalKeys": 699,
   "translatedKeys": 693,
   "workflow": 1
 }
