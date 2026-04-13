@@ -425,11 +425,39 @@ async function fetchLocalGatewayHealth(params: {
   }
 }
 
+async function probeQaBusReady(baseUrl: string): Promise<boolean> {
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const { response, release } = await fetchWithSsrFGuard({
+        url: `${baseUrl.replace(/\/+$/, "")}/v1/state`,
+        init: {
+          signal: AbortSignal.timeout(2_000),
+        },
+        policy: { allowPrivateNetwork: true },
+        auditContext: "qa-lab-qa-bus-health",
+      });
+      try {
+        if (response.ok) return true;
+      } finally {
+        await release();
+      }
+    } catch {
+      /* retry */
+    }
+    if (attempt < maxAttempts - 1) {
+      await new Promise(resolve => setTimeout(resolve, 2_000));
+    }
+  }
+  return false;
+}
+
 export const __testing = {
   assertQaArtifactDirWithinRepo,
   buildQaRuntimeEnv,
   cleanupQaGatewayTempRoots,
   fetchLocalGatewayHealth,
+  probeQaBusReady,
   isRetryableGatewayCallError,
   isRetryableRpcStartupError,
   isRetryableGatewayStartupError,
