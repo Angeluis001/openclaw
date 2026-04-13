@@ -516,7 +516,8 @@ export function nextWakeAtMs(state: CronServiceState) {
 export function createJob(state: CronServiceState, input: CronJobCreate): CronJob {
   const now = state.deps.nowMs();
   // Use custom ID if provided and non-empty, otherwise generate UUID
-  const id = input.id && input.id.trim() ? input.id : crypto.randomUUID();
+  // Normalize ID by trimming whitespace to match store reload behavior
+  const id = input.id?.trim() || crypto.randomUUID();
   const schedule =
     input.schedule.kind === "every"
       ? {
