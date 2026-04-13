@@ -183,7 +183,10 @@ export function derivePromptTokens(usage?: {
   cacheRead?: number;
   cacheWrite?: number;
 }): number | undefined {
-  if (!usage) {
+  if (
+    !usage ||
+    (usage.input === undefined && usage.cacheRead === undefined && usage.cacheWrite === undefined)
+  ) {
     return undefined;
   }
   const input = usage.input ?? 0;
