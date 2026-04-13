@@ -105,7 +105,7 @@ export async function buildContextReply(params: HandleCommandsParams): Promise<R
     totalTokens: totalTokens ?? null,
     totalTokensFresh:
       targetSessionEntry?.totalTokensFresh ??
-      (typeof targetSessionEntry?.totalTokens === "number" && targetSessionEntry.totalTokens > 0),
+      (typeof targetSessionEntry?.totalTokens === "number" && targetSessionEntry.totalTokens >= 0),
     inputTokens: targetSessionEntry?.inputTokens ?? null,
     outputTokens: targetSessionEntry?.outputTokens ?? null,
     contextTokens: params.contextTokens ?? null,
