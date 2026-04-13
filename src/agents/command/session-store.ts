@@ -117,14 +117,20 @@ export async function updateSessionStoreAfterAgentRun(params: {
   if (result.meta.systemPromptReport) {
     next.systemPromptReport = result.meta.systemPromptReport;
   }
-  if (hasNonzeroUsage(usage) || (typeof promptTokens === "number" && promptTokens >= 0)) {
+  const lastCallUsage = result.meta.agentMeta?.lastCallUsage;
+  if (
+    hasNonzeroUsage(usage) ||
+    (typeof promptTokens === "number" && promptTokens >= 0) ||
+    lastCallUsage !== undefined
+  ) {
     const { estimateUsageCost, resolveModelCostConfig } = await getUsageFormatModule();
     const input = usage?.input;
     const output = usage?.output;
     const totalTokens = deriveSessionTotalTokens({
-      usage: promptTokens ? undefined : usage,
+      usage: promptTokens ? undefined : (lastCallUsage ?? usage),
       contextTokens,
       promptTokens,
+      isExplicitSnapshot: lastCallUsage !== undefined || promptTokens !== undefined,
     });
     const runEstimatedCostUsd = usage
       ? resolveNonNegativeNumber(
@@ -138,17 +144,16 @@ export async function updateSessionStoreAfterAgentRun(params: {
           }),
         )
       : undefined;
-    const lastCallUsage = result.meta.agentMeta?.lastCallUsage;
     const hasCurrentUsage =
       hasNonzeroUsage(usage) ||
-      Boolean(lastCallUsage) ||
+      lastCallUsage !== undefined ||
       (typeof promptTokens === "number" && promptTokens >= 0);
     const useFallback = !modelChanged && !hasCurrentUsage;
     next.inputTokens = input ?? (useFallback ? entry.inputTokens : undefined);
     next.outputTokens = output ?? (useFallback ? entry.outputTokens : undefined);
 
     const hasFreshContextSnapshot =
-      hasNonzeroUsage(lastCallUsage) || (typeof promptTokens === "number" && promptTokens >= 0);
+      lastCallUsage !== undefined || (typeof promptTokens === "number" && promptTokens >= 0);
 
     if (
       typeof totalTokens === "number" &&

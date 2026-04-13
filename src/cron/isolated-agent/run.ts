@@ -566,14 +566,20 @@ async function finalizeCronRun(params: {
       setCliSessionId(prepared.cronSession.sessionEntry, providerUsed, cliSessionId);
     }
   }
-  if (hasNonzeroUsage(usage) || (typeof promptTokens === "number" && promptTokens >= 0)) {
+  const lastCallUsage = finalRunResult.meta?.agentMeta?.lastCallUsage;
+  if (
+    hasNonzeroUsage(usage) ||
+    (typeof promptTokens === "number" && promptTokens >= 0) ||
+    lastCallUsage !== undefined
+  ) {
     const { estimateUsageCost, resolveModelCostConfig } = await loadUsageFormatRuntime();
     const input = usage?.input;
     const output = usage?.output;
     const totalTokens = deriveSessionTotalTokens({
-      usage: promptTokens ? undefined : usage,
+      usage: promptTokens ? undefined : (lastCallUsage ?? usage),
       contextTokens,
       promptTokens,
+      isExplicitSnapshot: lastCallUsage !== undefined || promptTokens !== undefined,
     });
     const runEstimatedCostUsd = resolveNonNegativeNumber(
       estimateUsageCost({
@@ -586,7 +592,9 @@ async function finalizeCronRun(params: {
       }),
     );
     const hasCurrentUsage =
-      hasNonzeroUsage(usage) || (typeof promptTokens === "number" && promptTokens >= 0);
+      hasNonzeroUsage(usage) ||
+      lastCallUsage !== undefined ||
+      (typeof promptTokens === "number" && promptTokens >= 0);
     const useFallback = !modelChanged && !hasCurrentUsage;
     prepared.cronSession.sessionEntry.inputTokens =
       input ?? (useFallback ? prepared.cronSession.sessionEntry.inputTokens : undefined);
@@ -597,9 +605,8 @@ async function finalizeCronRun(params: {
       output_tokens: output,
     };
 
-    const lastCallUsage = finalRunResult.meta?.agentMeta?.lastCallUsage;
     const hasFreshContextSnapshot =
-      hasNonzeroUsage(lastCallUsage) || (typeof promptTokens === "number" && promptTokens >= 0);
+      lastCallUsage !== undefined || (typeof promptTokens === "number" && promptTokens >= 0);
 
     if (
       typeof totalTokens === "number" &&

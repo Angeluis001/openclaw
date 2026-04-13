@@ -530,7 +530,7 @@ export function buildStatusMessage(args: StatusArgs): string {
       args.sessionStorePath,
     );
     if (logUsage) {
-      const candidate = logUsage.promptTokens || logUsage.total;
+      const candidate = logUsage.promptTokens;
 
       // Session transcript is authoritative — always prefer it over the store.
       if (logUsage.totalTokensFresh) {
