@@ -12,6 +12,7 @@ import {
   hasCompletedBootstrapTurn,
   resolveBootstrapContextForRun,
   resolveBootstrapFilesForRun,
+  resolveBootstrapSignatureForRun,
   resolveContextInjectionMode,
 } from "./bootstrap-files.js";
 import type { WorkspaceBootstrapFile } from "./workspace.js";
@@ -87,6 +88,321 @@ describe("resolveBootstrapFilesForRun", () => {
     expect(warnings).toHaveLength(3);
     expect(warnings[0]).toContain('missing or invalid "path" field');
   });
+
+  it("selects a model-specific AGENTS file for main runs", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.gpt-5.4.md"), "gpt rules", "utf8");
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFilesByModel: {
+              "openai/gpt-5.4": "AGENTS.gpt-5.4.md",
+            },
+          },
+          list: [{ id: "main" }],
+        },
+      },
+      sessionKey: "agent:main:main",
+      modelProviderId: "openai",
+      modelId: "gpt-5.4",
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.gpt-5.4.md"));
+    expect(agentsFile?.content).toBe("gpt rules");
+  });
+
+  it("selects a subagent-specific AGENTS file and allows model overrides", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(path.join(workspaceDir, "SUBAGENTS.md"), "subagent rules", "utf8");
+    await fs.writeFile(
+      path.join(workspaceDir, "SUBAGENTS.gpt-5.4.md"),
+      "gpt subagent rules",
+      "utf8",
+    );
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            subagents: {
+              agentsFile: "SUBAGENTS.md",
+              agentsFilesByModel: {
+                "openai/gpt-5.4": "SUBAGENTS.gpt-5.4.md",
+              },
+            },
+          },
+          list: [{ id: "main" }],
+        },
+      },
+      sessionKey: "agent:main:subagent:task-1",
+      modelProviderId: "openai",
+      modelId: "gpt-5.4",
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "SUBAGENTS.gpt-5.4.md"));
+    expect(agentsFile?.content).toBe("gpt subagent rules");
+  });
+
+  it("prefers per-agent main AGENTS overrides over defaults", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.coder.md"), "coder rules", "utf8");
+    await fs.writeFile(
+      path.join(workspaceDir, "AGENTS.coder.gpt-5.4.md"),
+      "coder gpt rules",
+      "utf8",
+    );
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "AGENTS.md",
+          },
+          list: [
+            {
+              id: "coder",
+              agentsFile: "AGENTS.coder.md",
+              agentsFilesByModel: {
+                "openai/gpt-5.4": "AGENTS.coder.gpt-5.4.md",
+              },
+            },
+          ],
+        },
+      },
+      sessionKey: "agent:coder:main",
+      modelProviderId: "openai",
+      modelId: "gpt-5.4",
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.coder.gpt-5.4.md"));
+    expect(agentsFile?.content).toBe("coder gpt rules");
+  });
+
+  it("falls back to AGENTS.md when a configured override escapes the workspace", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    const warnings: string[] = [];
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "../outside.md",
+          },
+          list: [{ id: "main" }],
+        },
+      },
+      warn: (message) => warnings.push(message),
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.md"));
+    expect(agentsFile?.content).toBe("default rules");
+    expect(warnings[0]).toContain("must stay within the workspace root");
+  });
+
+  it("uses the per-agent config label in override warnings", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    const warnings: string[] = [];
+
+    await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          list: [
+            {
+              id: "coder",
+              agentsFile: "../outside.md",
+            },
+          ],
+        },
+      },
+      sessionKey: "agent:coder:main",
+      warn: (message) => warnings.push(message),
+    });
+
+    expect(warnings[0]).toContain("agents.list.coder.agentsFile");
+  });
+
+  it("accepts dot-dot-prefixed AGENTS filenames that stay inside the workspace", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(path.join(workspaceDir, "..agents.md"), "prefixed rules", "utf8");
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "..agents.md",
+          },
+          list: [{ id: "main" }],
+        },
+      },
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "..agents.md"));
+    expect(agentsFile?.content).toBe("prefixed rules");
+  });
+
+  it("falls back to the default base override when a per-agent base override cannot be loaded", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.shared.md"), "shared rules", "utf8");
+    const warnings: string[] = [];
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "AGENTS.shared.md",
+          },
+          list: [
+            {
+              id: "coder",
+              agentsFile: "AGENTS.missing.md",
+            },
+          ],
+        },
+      },
+      sessionKey: "agent:coder:main",
+      warn: (message) => warnings.push(message),
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.shared.md"));
+    expect(warnings[0]).toContain("agents.list.coder.agentsFile");
+  });
+
+  it("deduplicates same-path fallback warnings across config labels", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    const warnings: string[] = [];
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "AGENTS.missing.md",
+          },
+          list: [
+            {
+              id: "coder",
+              agentsFile: "AGENTS.missing.md",
+            },
+          ],
+        },
+      },
+      sessionKey: "agent:coder:main",
+      warn: (message) => warnings.push(message),
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.md"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("AGENTS.missing.md");
+  });
+
+  it("falls back to the default model override when a per-agent model override cannot be loaded", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(
+      path.join(workspaceDir, "AGENTS.shared.gpt-5.4.md"),
+      "shared gpt rules",
+      "utf8",
+    );
+    const warnings: string[] = [];
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFilesByModel: {
+              "openai/gpt-5.4": "AGENTS.shared.gpt-5.4.md",
+            },
+          },
+          list: [
+            {
+              id: "coder",
+              agentsFilesByModel: {
+                "openai/gpt-5.4": "AGENTS.missing.gpt-5.4.md",
+              },
+            },
+          ],
+        },
+      },
+      sessionKey: "agent:coder:main",
+      modelProviderId: "openai",
+      modelId: "gpt-5.4",
+      warn: (message) => warnings.push(message),
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.shared.gpt-5.4.md"));
+    expect(warnings[0]).toContain('agents.list.coder.agentsFilesByModel["openai/gpt-5.4"]');
+  });
+
+  it("preserves unavailable reasons in fallback warnings", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.mkdir(path.join(workspaceDir, "AGENTS.blocked.md"));
+    const warnings: string[] = [];
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "AGENTS.blocked.md",
+          },
+          list: [{ id: "main" }],
+        },
+      },
+      warn: (message) => warnings.push(message),
+    });
+
+    const agentsFile = files.find((file) => file.name === "AGENTS.md");
+    expect(agentsFile?.path).toBe(path.join(workspaceDir, "AGENTS.md"));
+    expect(warnings[0]).toContain("could not be loaded");
+    expect(warnings[0]).toContain("workspace validation");
+  });
+
+  it("passes resolved model identity into bootstrap hooks", async () => {
+    const seenContexts: Array<Pick<AgentBootstrapHookContext, "modelProviderId" | "modelId">> = [];
+    registerInternalHook("agent:bootstrap", (event) => {
+      const context = event.context as AgentBootstrapHookContext;
+      seenContexts.push({
+        modelProviderId: context.modelProviderId,
+        modelId: context.modelId,
+      });
+    });
+
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await resolveBootstrapFilesForRun({
+      workspaceDir,
+      modelProviderId: "openai",
+      modelId: "gpt-5.4",
+    });
+
+    expect(seenContexts).toEqual([{ modelProviderId: "openai", modelId: "gpt-5.4" }]);
+  });
 });
 
 describe("resolveBootstrapContextForRun", () => {
@@ -131,6 +447,29 @@ describe("resolveBootstrapContextForRun", () => {
     });
 
     expect(files).toEqual([]);
+  });
+
+  it("skips AGENTS override resolution when lightweight filtering removes AGENTS.md", async () => {
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    const warnings: string[] = [];
+
+    const files = await resolveBootstrapFilesForRun({
+      workspaceDir,
+      contextMode: "lightweight",
+      runKind: "cron",
+      config: {
+        agents: {
+          defaults: {
+            agentsFile: "../outside.md",
+          },
+          list: [{ id: "main" }],
+        },
+      },
+      warn: (message) => warnings.push(message),
+    });
+
+    expect(files).toEqual([]);
+    expect(warnings).toEqual([]);
   });
 
   it("drops HEARTBEAT.md for non-heartbeat runs when the heartbeat prompt section is disabled", async () => {
@@ -199,6 +538,48 @@ describe("resolveBootstrapContextForRun", () => {
     });
 
     expect(files.some((file) => file.name === "HEARTBEAT.md")).toBe(true);
+  });
+
+  it("records workspace-relative bootstrap signatures from hook-adjusted AGENTS paths", async () => {
+    registerInternalHook("agent:bootstrap", (event) => {
+      const context = event.context as AgentBootstrapHookContext;
+      context.bootstrapFiles = context.bootstrapFiles.map((file) =>
+        file.name === "AGENTS.md"
+          ? {
+              ...file,
+              path: path.join(context.workspaceDir, "AGENTS.hook.md"),
+              content: "hook rules",
+              missing: false,
+            }
+          : file,
+      );
+    });
+
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.hook.md"), "hook rules", "utf8");
+
+    const result = await resolveBootstrapContextForRun({ workspaceDir });
+
+    expect(result.bootstrapSignature).toBe("agents:AGENTS.hook.md");
+  });
+
+  it("does not invoke bootstrap hooks for signature-only resolution", async () => {
+    let hookCalls = 0;
+    registerInternalHook("agent:bootstrap", () => {
+      hookCalls += 1;
+    });
+
+    const workspaceDir = await makeTempWorkspace("openclaw-bootstrap-");
+    await fs.writeFile(path.join(workspaceDir, "AGENTS.md"), "default rules", "utf8");
+
+    const signature = await resolveBootstrapSignatureForRun({ workspaceDir });
+
+    // Bootstrap signatures are recorded workspace-relative (see
+    // `fix(agents): tighten bootstrap path handling`) so they stay portable
+    // across workspace moves and prompt-cache-stable across machines.
+    expect(signature).toBe("agents:AGENTS.md");
+    expect(hookCalls).toBe(0);
   });
 });
 
@@ -271,6 +652,111 @@ describe("hasCompletedBootstrapTurn", () => {
       "utf8",
     );
     expect(await hasCompletedBootstrapTurn(sessionFile)).toBe(true);
+  });
+
+  it("returns false when the bootstrap signature changed", async () => {
+    const sessionFile = path.join(tmpDir, "signature-mismatch.jsonl");
+    await fs.writeFile(
+      sessionFile,
+      [
+        JSON.stringify({ type: "message", message: { role: "assistant", content: "hi" } }),
+        JSON.stringify({
+          type: "custom",
+          customType: FULL_BOOTSTRAP_COMPLETED_CUSTOM_TYPE,
+          data: { timestamp: 1, bootstrapSignature: "agents:/tmp/AGENTS.old.md" },
+        }),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    expect(await hasCompletedBootstrapTurn(sessionFile, "agents:/tmp/AGENTS.new.md")).toBe(false);
+  });
+
+  it("returns false when a signature is expected but the recorded marker has none", async () => {
+    const sessionFile = path.join(tmpDir, "signature-missing.jsonl");
+    await fs.writeFile(
+      sessionFile,
+      [
+        JSON.stringify({ type: "message", message: { role: "assistant", content: "hi" } }),
+        JSON.stringify({
+          type: "custom",
+          customType: FULL_BOOTSTRAP_COMPLETED_CUSTOM_TYPE,
+          data: { timestamp: 1 },
+        }),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    expect(await hasCompletedBootstrapTurn(sessionFile, "agents:/tmp/AGENTS.new.md")).toBe(false);
+  });
+
+  it("returns true when a signature is expected but the recorded marker has none AND signatureMode is lenient", async () => {
+    const sessionFile = path.join(tmpDir, "signature-missing-lenient.jsonl");
+    await fs.writeFile(
+      sessionFile,
+      [
+        JSON.stringify({ type: "message", message: { role: "assistant", content: "hi" } }),
+        JSON.stringify({
+          type: "custom",
+          customType: FULL_BOOTSTRAP_COMPLETED_CUSTOM_TYPE,
+          data: { timestamp: 1 },
+        }),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    // In lenient mode, a marker without a recorded bootstrap signature is
+    // accepted even when the caller passes an expected signature. This
+    // preserves pre-model-aware-AGENTS continuation-skip semantics for
+    // transcripts written before the feature rolled out.
+    expect(
+      await hasCompletedBootstrapTurn(sessionFile, "agents:AGENTS.new.md", {
+        signatureMode: "lenient",
+      }),
+    ).toBe(true);
+  });
+
+  it("treats an explicit lenient signatureMode as backward-compat shim regardless of expected signature", async () => {
+    const sessionFile = path.join(tmpDir, "signature-mismatch-lenient.jsonl");
+    await fs.writeFile(
+      sessionFile,
+      [
+        JSON.stringify({ type: "message", message: { role: "assistant", content: "hi" } }),
+        JSON.stringify({
+          type: "custom",
+          customType: FULL_BOOTSTRAP_COMPLETED_CUSTOM_TYPE,
+          data: { timestamp: 1, bootstrapSignature: "agents:AGENTS.old.md" },
+        }),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    // Lenient mode never rejects on signature mismatch: it short-circuits
+    // the comparison and returns the compaction-order semantics.
+    expect(
+      await hasCompletedBootstrapTurn(sessionFile, "agents:AGENTS.new.md", {
+        signatureMode: "lenient",
+      }),
+    ).toBe(true);
+  });
+
+  it("still rejects a signature mismatch in strict mode (default when no options passed)", async () => {
+    const sessionFile = path.join(tmpDir, "signature-mismatch-strict-default.jsonl");
+    await fs.writeFile(
+      sessionFile,
+      [
+        JSON.stringify({ type: "message", message: { role: "assistant", content: "hi" } }),
+        JSON.stringify({
+          type: "custom",
+          customType: FULL_BOOTSTRAP_COMPLETED_CUSTOM_TYPE,
+          data: { timestamp: 1, bootstrapSignature: "agents:AGENTS.old.md" },
+        }),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    // Missing options => default strict mode, same behavior as before the
+    // toggle landed.
+    expect(await hasCompletedBootstrapTurn(sessionFile, "agents:AGENTS.new.md")).toBe(false);
   });
 
   it("returns false when compaction happened after the last assistant turn", async () => {

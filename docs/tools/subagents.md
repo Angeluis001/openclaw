@@ -75,6 +75,246 @@ Cost note: each sub-agent has its **own** context and token usage. For heavy or 
 tasks, set a cheaper model for sub-agents and keep your main agent on a higher-quality model.
 You can configure this via `agents.defaults.subagents.model` or per-agent overrides.
 
+## Model-aware AGENTS selection
+
+OpenClaw can now choose a different `AGENTS.md` source for sub-agent runs than
+it uses for the main/orchestrator run.
+
+That matters for two reasons:
+
+- **Security and least privilege:** the main agent can keep a broader
+  orchestrator prompt while sub-agents receive a narrower `SUBAGENTS.md`
+  variant instead of the full top-level `AGENTS.md`.
+- **Model tuning:** different models often respond better to different prompt
+  shapes. You can keep a sharper, shorter `AGENTS.gpt-5.4.md` for
+  `openai/gpt-5.4` while keeping a different style for
+  `anthropic/claude-opus-4-6`, without rewriting your main workspace prompt
+  every time you switch models.
+
+Use the core config keys below:
+
+- `agents.defaults.agentsFile`
+- `agents.defaults.agentsFilesByModel`
+- `agents.defaults.subagents.agentsFile`
+- `agents.defaults.subagents.agentsFilesByModel`
+- matching per-agent overrides under `agents.list[]` and `agents.list[].subagents`
+
+Example:
+
+```json5
+{
+  agents: {
+    defaults: {
+      agentsFile: "AGENTS.opus.md",
+      agentsFilesByModel: {
+        "openai/gpt-5.4": "AGENTS.gpt-5.4.md",
+        "anthropic/claude-opus-4-6": "AGENTS.opus.md",
+      },
+      subagents: {
+        model: "openai/gpt-5.4",
+        agentsFile: "SUBAGENTS.md",
+        agentsFilesByModel: {
+          "openai/gpt-5.4": "SUBAGENTS.gpt-5.4.md",
+        },
+      },
+    },
+    list: [
+      {
+        id: "research",
+        subagents: {
+          agentsFile: "SUBAGENTS.research.md",
+        },
+      },
+    ],
+  },
+}
+```
+
+Common pattern:
+
+- Main/orchestrator on `anthropic/claude-opus-4-6` keeps a broad planning file.
+- Spawned workers on `openai/gpt-5.4` get a tighter worker-specific file with
+  strict task boundaries, fewer global instructions, and no extra orchestrator
+  policy.
+- If the resolved runtime model changes, OpenClaw re-selects the matching file
+  for that model on the next bootstrap pass.
+
+Why teams do this:
+
+- Some planning-heavy orchestrator runs benefit from a broader prompt with more
+  global policy and decomposition guidance.
+- Some worker runs benefit from a shorter file with stricter output shape,
+  sharper task boundaries, and less policy noise competing for context.
+- This is a prompt-tuning control, not a universal benchmark claim. It gives
+  teams a supported way to adapt prompt density and structure to the model they
+  actually run.
+
+Selection order:
+
+1. Decide whether this is a main run or a sub-agent run.
+2. Resolve the actual runtime model used for the run.
+3. Try per-agent model-specific override.
+4. Try defaults model-specific override.
+5. Try per-agent base override.
+6. Try defaults base override.
+7. Fall back to workspace `AGENTS.md`.
+
+Paths must stay inside the workspace root. Invalid or missing overrides warn and
+fall back safely.
+
+```mermaid
+flowchart LR
+    A["Spawn main or sub-agent run"] --> B["Resolve actual runtime model"]
+    B --> C["Pick base AGENTS file for that role"]
+    C --> D["Apply exact provider/model override if present"]
+    D --> E["Inject selected AGENTS content into bootstrap context"]
+    E --> F["Reuse same effective AGENTS source after continuation or compaction"]
+```
+
+### How to enable
+
+Model-aware AGENTS selection is opt-in. If none of the `agentsFile` /
+`agentsFilesByModel` keys are set, OpenClaw injects the workspace
+`AGENTS.md` for every run exactly as before.
+
+To enable it:
+
+1. Create the variant files in your workspace root, for example
+   `AGENTS.gpt-5.4.md`, `SUBAGENTS.md`, or `SUBAGENTS.gpt-5.4.md`.
+2. Add the keys under `agents.defaults` (workspace-wide) or per-agent under
+   `agents.list[].agentsFile` / `agents.list[].subagents.agentsFile` (per
+   agent id).
+3. Use canonical `provider/model` refs in any `agentsFilesByModel` map
+   (see the canonical refs subsection below).
+4. Reload the gateway. No session migration is needed. The next
+   continuation-skip turn will re-inject the bootstrap context automatically
+   when the effective AGENTS source changes.
+5. For workspaces that want bootstrap drift detection even without any
+   `agentsFile` override configured, set
+   `agents.defaults.bootstrapSignatureMode` to `strict`. The default
+   (`auto`) enables strict mode only when at least one `agentsFile` or
+   `agentsFilesByModel` key is set somewhere in the resolved agents config,
+   so unconfigured workspaces keep their previous continuation-skip
+   behavior.
+
+### Canonical provider and model refs
+
+Keys in `agentsFilesByModel` must match the runtime model ref that OpenClaw
+resolves after model normalization. The canonical form is
+`"<provider>/<model>"`, lowercase, with the provider id first.
+
+Correct:
+
+- `"openai/gpt-5.4"`
+- `"anthropic/claude-opus-4-6"`
+- `"anthropic/claude-sonnet-4-6"`
+
+Silently ignored (no warning is emitted because these look like arbitrary
+user keys):
+
+- `"gpt-5.4"` — missing the provider prefix.
+- `"OpenAI/gpt-5.4"` — wrong case.
+- `"openai/gpt-5-4"` — wrong model id; the normalizer does not alias the
+  dash form.
+
+If a key does not match the resolved runtime model, the selector falls
+through to the base override (if set) and then to the workspace
+`AGENTS.md`. Run `/status` or check the agent runtime line in the system
+prompt to confirm the exact canonical model id OpenClaw is using before
+writing the map.
+
+### Warnings
+
+All warnings for the AGENTS override path are emitted through the gateway
+log (not chat) and include the matching config key. If you set a bad
+override you will see one of:
+
+- `<label> must stay within the workspace root; ignoring "<path>"` —
+  emitted when a configured path escapes the workspace root. `<label>` is
+  the exact config path (for example
+  `agents.defaults.agentsFilesByModel["openai/gpt-5.4"]`).
+- `configured AGENTS file from <label> could not be loaded at <resolvedPath>; falling back (read failed)`
+  — the override path resolved inside the workspace but the file could
+  not be opened.
+- `... falling back (rejected by workspace validation)` — the workspace
+  guard refused the file (typically a symlink target outside the
+  workspace).
+- `... falling back (path was unavailable)` — the file resolver could
+  not produce a usable path.
+- `skipping bootstrap file "<name>" — missing or invalid "path" field` —
+  usually means a custom `agent:bootstrap` hook returned a malformed file
+  entry.
+
+In every case the selector falls back to the base override (if set) and
+finally to the workspace `AGENTS.md`, so the agent never starts without a
+base prompt.
+
+### Security
+
+All configured `agentsFile` and `agentsFilesByModel` paths are resolved
+relative to the active agent workspace and validated with
+`isPathWithinRoot` before being read. Filenames that start with a literal
+`..` character (for example `..agents.md`) are allowed because they are
+inside the workspace root; path escapes like `../outside/AGENTS.md` and
+symlinks whose target resolves outside the workspace are rejected with a
+warning and the selector falls back.
+
+Tilde-expanded paths are honored but must still resolve inside the active
+workspace. The bootstrap signature recorded in the transcript is
+workspace-relative, so moving a workspace to a different host does not
+invalidate continuation turns for already-running sessions.
+
+### Compaction continuity
+
+When the embedded runner compacts a session, the post-compaction context
+is rebuilt through the same resolver that selected the initial AGENTS
+source for the run. The effective AGENTS source (base override, model
+override, and any `agent:bootstrap` hook adjustments) is carried across
+the compaction boundary. A sub-agent that started with `SUBAGENTS.md`
+will continue to read `SUBAGENTS.md` after compaction rather than
+silently reverting to the workspace `AGENTS.md`.
+
+If you have `agentsFilesByModel` set and a later turn resolves a
+different model, the workspace-relative bootstrap signature changes and
+the next continuation-skip turn will re-inject the new effective source.
+
+### Migration from hook-based overrides
+
+Teams that previously used a custom `agent:bootstrap` hook just to swap
+`AGENTS.md` for sub-agent runs can move the swap into core config:
+
+**Before** (custom hook):
+
+```json5
+{
+  hooks: {
+    internal: {
+      entries: [{ event: "agent:bootstrap", handler: "swap-subagent-agents-file" }],
+    },
+  },
+}
+```
+
+**After** (core config):
+
+```json5
+{
+  agents: {
+    defaults: {
+      subagents: {
+        agentsFile: "SUBAGENTS.md",
+      },
+    },
+  },
+}
+```
+
+The `agent:bootstrap` hook path is still fully supported for custom
+behavior that core config cannot express (for example hooks that inspect
+the incoming message before picking a prompt file). The new core config
+does not replace the hook — it layers on top of it. Hooks still run
+against the file set that the resolver has already selected.
+
 ## Tool
 
 Use `sessions_spawn`:
@@ -82,6 +322,8 @@ Use `sessions_spawn`:
 - Starts a sub-agent run (`deliver: false`, global lane: `subagent`)
 - Then runs an announce step and posts the announce reply to the requester chat channel
 - Default model: inherits the caller unless you set `agents.defaults.subagents.model` (or per-agent `agents.list[].subagents.model`); an explicit `sessions_spawn.model` still wins.
+- Default AGENTS source: `agents.defaults.subagents.agentsFile` when set, otherwise `AGENTS.md`.
+- Model-specific sub-agent AGENTS source: `agents.defaults.subagents.agentsFilesByModel["provider/model"]` or the matching per-agent `agents.list[].subagents.agentsFilesByModel["provider/model"]`.
 - Default thinking: inherits the caller unless you set `agents.defaults.subagents.thinking` (or per-agent `agents.list[].subagents.thinking`); an explicit `sessions_spawn.thinking` still wins.
 - Default run timeout: if `sessions_spawn.runTimeoutSeconds` is omitted, OpenClaw uses `agents.defaults.subagents.runTimeoutSeconds` when set; otherwise it falls back to `0` (no timeout).
 
@@ -199,6 +441,40 @@ Operational guidance:
   `exec` sleep commands.
 - If a child completion event arrives after you already sent the final answer,
   the correct follow-up is the exact silent token `NO_REPLY` / `no_reply`.
+
+## Prompt flow
+
+```mermaid
+flowchart TD
+    A["Run starts"] --> B["Role: main or subagent?"]
+    B --> C["Resolve actual runtime model"]
+    C --> D["Check per-agent model override"]
+    D --> E["Check default model override"]
+    E --> F["Check per-agent base AGENTS file"]
+    F --> G["Check default base AGENTS file"]
+    G --> H["Fallback to workspace AGENTS.md"]
+    H --> I["Inject reduced bootstrap set for subagents"]
+    I --> J["Reuse same effective AGENTS source after compaction and reinjection"]
+```
+
+This reuse is important for security. If you configure sub-agents to use
+`SUBAGENTS.md`, they do not silently regain the broader orchestrator
+`AGENTS.md` later during compaction or continuation handling.
+
+### GPT-5.4 vs Opus example
+
+This feature is not about claiming one model is universally better. It gives
+you a clean way to tune prompt shape for how each model tends to respond:
+
+- `openai/gpt-5.4`: many teams prefer concise task protocol, explicit output
+  format, strict handoff rules, and fewer repeated narrative instructions.
+- `anthropic/claude-opus-4-6`: many teams prefer a slightly richer planning file
+  with more prose, broader collaboration guidance, and higher-level quality
+  framing.
+
+Instead of rewriting your one true `AGENTS.md` every time you switch models,
+OpenClaw lets you keep those variants side by side and select the right one at
+runtime.
 
 ### Tool policy by depth
 
@@ -336,6 +612,8 @@ Sub-agents use a dedicated in-process queue lane:
 - Sub-agent announce is **best-effort**. If the gateway restarts, pending "announce back" work is lost.
 - Sub-agents still share the same gateway process resources; treat `maxConcurrent` as a safety valve.
 - `sessions_spawn` is always non-blocking: it returns `{ status: "accepted", runId, childSessionKey }` immediately.
-- Sub-agent context only injects `AGENTS.md` + `TOOLS.md` (no `SOUL.md`, `IDENTITY.md`, `USER.md`, `HEARTBEAT.md`, or `BOOTSTRAP.md`).
+- Sub-agent context uses the reduced allowlist `AGENTS.md`, `TOOLS.md`,
+  `SOUL.md`, `IDENTITY.md`, and `USER.md`. The AGENTS entry in that reduced set
+  can still be replaced by `agentsFile` / `agentsFilesByModel`.
 - Maximum nesting depth is 5 (`maxSpawnDepth` range: 1–5). Depth 2 is recommended for most use cases.
 - `maxChildrenPerAgent` caps active children per session (default: 5, range: 1–20).
