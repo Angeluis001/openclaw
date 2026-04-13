@@ -160,7 +160,7 @@ export async function sessionsCommand(
           ...r,
           totalTokens: freshTotal ?? r.totalTokensEstimate ?? null,
           totalTokensFresh:
-            r.totalTokensFresh ?? (typeof r.totalTokens === "number" && r.totalTokens > 0),
+            r.totalTokensFresh ?? (typeof r.totalTokens === "number" && r.totalTokens >= 0),
           contextTokens:
             r.contextTokens ?? lookupContextTokens(model) ?? configContextTokens ?? null,
           model,
