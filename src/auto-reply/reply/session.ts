@@ -50,6 +50,14 @@ import { resolveConversationBindingContextFromMessage } from "./conversation-bin
 import { normalizeInboundTextNewlines } from "./inbound-text.js";
 import { stripMentions, stripStructuralPrefixes } from "./mentions.js";
 import {
+  formatDurationCompact,
+  formatTokenShort,
+  formatTokenUsageDisplay,
+  resolveIoTokens,
+  resolveTotalTokens,
+  truncateLine,
+} from "../../shared/subagents-format.js";
+import {
   maybeRetireLegacyMainDeliveryRoute,
   resolveLastChannelRaw,
   resolveLastToRaw,
@@ -597,7 +605,8 @@ export async function initSessionState(params: {
     !alreadyForked
   ) {
     const parentEntry = sessionStore[parentSessionKey];
-    const parentTokens = parentEntry?.totalTokens ?? 0;
+    const parentTokens =
+      resolveTotalTokens(parentEntry, { allowStaleEstimate: true, excludeIoTotals: true }) ?? 0;
     if (parentForkMaxTokens > 0 && parentTokens > parentForkMaxTokens) {
       // Parent context is too large — forking would create a thread session
       // that immediately overflows the model's context window. Start fresh

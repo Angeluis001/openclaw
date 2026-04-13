@@ -50,7 +50,16 @@ describe("shared/subagents-format", () => {
       100,
     );
     expect(resolveTotalTokens({ totalTokensEstimate: 100 })).toBeUndefined();
+    expect(
+      resolveTotalTokens(
+        { totalTokensEstimate: 100, inputTokens: 10, outputTokens: 5 },
+        { allowStaleEstimate: true },
+      ),
+    ).toBe(100);
     expect(resolveTotalTokens({ inputTokens: 10, outputTokens: 5 })).toBe(15);
+    expect(
+      resolveTotalTokens({ inputTokens: 10, outputTokens: 5 }, { excludeIoTotals: true }),
+    ).toBeUndefined();
     expect(resolveTotalTokens({ inputTokens: Number.NaN, outputTokens: 5 })).toBe(5);
     expect(
       resolveTotalTokens({ inputTokens: Number.NaN, outputTokens: Number.NaN }),

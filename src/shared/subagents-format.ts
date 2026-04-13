@@ -37,7 +37,7 @@ export type TokenUsageLike = {
 
 export function resolveTotalTokens(
   entry?: TokenUsageLike,
-  options?: { allowStaleEstimate?: boolean },
+  options?: { allowStaleEstimate?: boolean; excludeIoTotals?: boolean },
 ) {
   if (!entry || typeof entry !== "object") {
     return undefined;
@@ -49,6 +49,25 @@ export function resolveTotalTokens(
     entry.totalTokens >= 0
   ) {
     return entry.totalTokens;
+  }
+  if (
+    options?.allowStaleEstimate &&
+    typeof entry.totalTokensEstimate === "number" &&
+    Number.isFinite(entry.totalTokensEstimate) &&
+    entry.totalTokensEstimate >= 0
+  ) {
+    return entry.totalTokensEstimate;
+  }
+  if (
+    options?.allowStaleEstimate &&
+    typeof entry.totalTokens === "number" &&
+    Number.isFinite(entry.totalTokens) &&
+    entry.totalTokens >= 0
+  ) {
+    return entry.totalTokens;
+  }
+  if (options?.excludeIoTotals) {
+    return undefined;
   }
   const input: number =
     typeof entry.inputTokens === "number" && Number.isFinite(entry.inputTokens)
@@ -68,22 +87,6 @@ export function resolveTotalTokens(
       entry.outputTokens > 0)
   ) {
     return total;
-  }
-  if (
-    options?.allowStaleEstimate &&
-    typeof entry.totalTokensEstimate === "number" &&
-    Number.isFinite(entry.totalTokensEstimate) &&
-    entry.totalTokensEstimate >= 0
-  ) {
-    return entry.totalTokensEstimate;
-  }
-  if (
-    options?.allowStaleEstimate &&
-    typeof entry.totalTokens === "number" &&
-    Number.isFinite(entry.totalTokens) &&
-    entry.totalTokens >= 0
-  ) {
-    return entry.totalTokens;
   }
   return undefined;
 }
