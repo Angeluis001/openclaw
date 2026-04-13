@@ -43,7 +43,7 @@ export function resolveTotalTokens(
     return undefined;
   }
   if (
-    entry.totalTokensFresh !== false &&
+    entry.totalTokensFresh === true &&
     typeof entry.totalTokens === "number" &&
     Number.isFinite(entry.totalTokens) &&
     entry.totalTokens >= 0
@@ -60,8 +60,12 @@ export function resolveTotalTokens(
       : 0;
   const total = input + output;
   if (
-    (typeof entry.inputTokens === "number" && Number.isFinite(entry.inputTokens) && entry.inputTokens > 0) ||
-    (typeof entry.outputTokens === "number" && Number.isFinite(entry.outputTokens) && entry.outputTokens > 0)
+    (typeof entry.inputTokens === "number" &&
+      Number.isFinite(entry.inputTokens) &&
+      entry.inputTokens > 0) ||
+    (typeof entry.outputTokens === "number" &&
+      Number.isFinite(entry.outputTokens) &&
+      entry.outputTokens > 0)
   ) {
     return total;
   }

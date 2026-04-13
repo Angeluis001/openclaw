@@ -37,8 +37,8 @@ describe("shared/subagents-format", () => {
 
   it("resolves token totals and io breakdowns from valid numeric fields only", () => {
     expect(resolveTotalTokens()).toBeUndefined();
-    expect(resolveTotalTokens({ totalTokens: 0 })).toBe(0);
-    expect(resolveTotalTokens({ totalTokens: 42 })).toBe(42);
+    expect(resolveTotalTokens({ totalTokens: 0, totalTokensFresh: true })).toBe(0);
+    expect(resolveTotalTokens({ totalTokens: 42, totalTokensFresh: true })).toBe(42);
     expect(resolveTotalTokens({ totalTokens: 42, totalTokensFresh: false })).toBeUndefined();
     expect(
       resolveTotalTokens(
@@ -84,19 +84,28 @@ describe("shared/subagents-format", () => {
         inputTokens: 1_200,
         outputTokens: 300,
         totalTokens: 2_100,
+        totalTokensFresh: true,
       }),
     ).toBe("tokens 1.5k (in 1.2k / out 300), prompt/cache 2.1k");
 
-    expect(formatTokenUsageDisplay({ totalTokens: 500 })).toBe("tokens 500 prompt/cache");
+    expect(formatTokenUsageDisplay({ totalTokens: 500, totalTokensFresh: true })).toBe(
+      "tokens 500 prompt/cache",
+    );
     expect(
       formatTokenUsageDisplay({
         inputTokens: 1_200,
         outputTokens: 300,
         totalTokens: 1_500,
+        totalTokensFresh: true,
       }),
     ).toBe("tokens 1.5k (in 1.2k / out 300)");
-    expect(formatTokenUsageDisplay({ inputTokens: 0, outputTokens: 0, totalTokens: 0 })).toBe(
-      "tokens 0 (in 0 / out 0)",
-    );
+    expect(
+      formatTokenUsageDisplay({
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        totalTokensFresh: true,
+      }),
+    ).toBe("tokens 0 (in 0 / out 0)");
   });
 });

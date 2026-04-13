@@ -103,9 +103,7 @@ export async function persistSessionUsageUpdate(params: {
     Number.isFinite(params.promptTokens) &&
     params.promptTokens >= 0;
   const hasFreshContextSnapshot =
-    hasNonzeroUsage(params.lastCallUsage) ||
-    hasPromptTokens ||
-    params.usageIsContextSnapshot === true;
+    params.lastCallUsage !== undefined || hasPromptTokens || params.usageIsContextSnapshot === true;
 
   if (hasUsage || hasFreshContextSnapshot) {
     try {
@@ -126,6 +124,7 @@ export async function persistSessionUsageUpdate(params: {
                 usage: usageForContext,
                 contextTokens: resolvedContextTokens,
                 promptTokens: params.promptTokens,
+                isExplicitSnapshot: hasFreshContextSnapshot,
               })
             : undefined;
           const runEstimatedCostUsd = estimateSessionRunCostUsd({
@@ -232,8 +231,6 @@ export async function persistSessionUsageUpdate(params: {
           if (entry.totalTokens !== undefined && entry.totalTokensFresh !== false) {
             // Always prefer a confirmed fresh total as the estimate baseline.
             patch.totalTokensEstimate = entry.totalTokens;
-          } else if (entry.totalTokensEstimate !== undefined) {
-            patch.totalTokensEstimate = entry.totalTokensEstimate;
           }
         }
         return applyCliSessionIdToSessionPatch(params, entry, patch);

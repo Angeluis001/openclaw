@@ -189,9 +189,6 @@ export function derivePromptTokens(usage?: {
   const input = usage.input ?? 0;
   const cacheRead = usage.cacheRead ?? 0;
   const cacheWrite = usage.cacheWrite ?? 0;
-  if (usage.input === undefined && cacheRead === 0 && cacheWrite === 0) {
-    return undefined;
-  }
   const sum = input + cacheRead + cacheWrite;
   return sum >= 0 ? sum : undefined;
 }
@@ -206,6 +203,11 @@ export function deriveSessionTotalTokens(params: {
   };
   contextTokens?: number;
   promptTokens?: number;
+  /**
+   * When true, an empty or zero-valued usage snapshot will be treated
+   * as a confirmed zero-token count rather than an unknown/missing value.
+   */
+  isExplicitSnapshot?: boolean;
 }): number | undefined {
   const promptOverride = params.promptTokens;
   const hasPromptOverride =
@@ -213,7 +215,7 @@ export function deriveSessionTotalTokens(params: {
 
   const usage = params.usage;
   if (!usage && !hasPromptOverride) {
-    return undefined;
+    return params.isExplicitSnapshot ? 0 : undefined;
   }
 
   // NOTE: SessionEntry.totalTokens is used as a prompt/context snapshot.
@@ -233,7 +235,7 @@ export function deriveSessionTotalTokens(params: {
         : undefined));
 
   if (typeof promptTokens !== "number" || !Number.isFinite(promptTokens) || promptTokens < 0) {
-    return undefined;
+    return params.isExplicitSnapshot ? 0 : undefined;
   }
 
   // Keep this value unclamped; display layers are responsible for capping

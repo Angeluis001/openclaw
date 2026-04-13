@@ -100,8 +100,6 @@ export async function updateSessionStoreAfterAgentRun(params: {
   } else if (entry.totalTokens !== undefined && entry.totalTokensFresh !== false) {
     // Always prefer a confirmed fresh total as the estimate baseline.
     next.totalTokensEstimate = entry.totalTokens;
-  } else if (entry.totalTokensEstimate !== undefined) {
-    next.totalTokensEstimate = entry.totalTokensEstimate;
   }
 
   if (isCliProvider(providerUsed, cfg)) {
