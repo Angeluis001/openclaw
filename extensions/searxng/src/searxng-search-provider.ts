@@ -59,18 +59,10 @@ export function createSearxngWebSearchProvider(): WebSearchProviderPlugin {
       setProviderWebSearchPluginConfigValue(configTarget, "searxng", "baseUrl", value);
     },
     applySelectionConfig: (config) => enablePluginInConfig(config, "searxng").config,
-    runSetup: async (ctx) => {
-      if (!ctx.quickstartDefaults) {
-        await ctx.prompter.note(
-          [
-            "For the SearXNG JSON API to work, make sure your SearXNG instance",
-            "has the json format enabled in its settings.yml under search.formats.",
-          ].join("\n"),
-          "SearXNG setup",
-        );
-      }
-      return ctx.config;
-    },
+    credentialNote: [
+      "For the SearXNG JSON API to work, make sure your SearXNG instance",
+      "has the json format enabled in its settings.yml under search.formats.",
+    ].join("\n"),
     createTool: (ctx) => ({
       description:
         "Search the web using a self-hosted SearXNG instance. Returns titles, URLs, and snippets.",
