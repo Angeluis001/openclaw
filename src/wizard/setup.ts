@@ -504,6 +504,9 @@ export async function runSetupWizard(
   if (!authChoice) {
     throw new Error("Failed to resolve auth choice.");
   }
+  if (authChoice === undefined) {
+    throw new Error("Auth choice is required.");
+  }
 
   if (authChoice === "custom-api-key") {
     const { promptCustomApiConfig } = await import("../commands/onboard-custom.js");
