@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LegacyConfigRule } from "../../config/legacy.shared.js";
 
 const {
   loadBundledChannelDoctorContractApiMock,
@@ -84,7 +85,7 @@ describe("collectChannelLegacyConfigRules", () => {
         path: ["channels", "custom-chat", "legacy"],
         message: "legacy custom rule",
       },
-    ]);
+    ] satisfies LegacyConfigRule[]);
 
     const rules = collectChannelLegacyConfigRules({
       channels: {
