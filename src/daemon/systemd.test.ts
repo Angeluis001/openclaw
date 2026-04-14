@@ -115,8 +115,15 @@ async function expectExecStartWithoutEnvironment(envFileLine: string) {
 }
 
 const assertRestartSuccess = async (env: NodeJS.ProcessEnv) => {
+  vi.spyOn(fs, "readFile").mockImplementation(async (pathname) => {
+    if (pathLikeToString(pathname) === "/proc/self/cgroup") {
+      return "0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.service\n";
+    }
+    throw new Error(`unexpected readFile path: ${pathLikeToString(pathname)}`);
+  });
   const { write, stdout } = createWritableStreamMock();
-  await restartSystemdService({ stdout, env });
+  const result = await restartSystemdService({ stdout, env });
+  expect(result).toEqual({ outcome: "completed" });
   expect(write).toHaveBeenCalledTimes(1);
   expect(String(write.mock.calls[0]?.[0])).toContain("Restarted systemd service");
 };
@@ -758,6 +765,7 @@ describe("systemd service control", () => {
   };
 
   beforeEach(() => {
+    vi.restoreAllMocks();
     execFileMock.mockReset();
   });
 
@@ -805,6 +813,87 @@ describe("systemd service control", () => {
         cb(null, "", "");
       });
     await assertRestartSuccess({ OPENCLAW_PROFILE: "work" });
+  });
+
+  it("schedules restart handoff when invoked from the current systemd service cgroup", async () => {
+    vi.spyOn(fs, "readFile").mockImplementation(async (pathname) => {
+      if (pathLikeToString(pathname) === "/proc/self/cgroup") {
+        return "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openclaw-gateway.service\n";
+      }
+      throw new Error(`unexpected readFile path: ${pathLikeToString(pathname)}`);
+    });
+    execFileMock.mockImplementationOnce((cmd, args, _opts, cb) => {
+      expect(cmd).toBe("systemd-run");
+      expect(args).toEqual([
+        "--user",
+        "--quiet",
+        "--collect",
+        "--no-block",
+        "--unit",
+        expect.stringMatching(/^openclaw-gateway-restart-handoff-\d+-\d+$/),
+        "/bin/sh",
+        "-c",
+        expect.stringContaining('exec systemctl --user restart "$target_unit"'),
+        "openclaw-systemd-restart-handoff",
+        String(process.pid),
+        GATEWAY_SERVICE,
+      ]);
+      cb(null, "", "");
+    });
+
+    const { write, stdout } = createWritableStreamMock();
+    const result = await restartSystemdService({ stdout, env: {} });
+
+    expect(result).toEqual({ outcome: "scheduled" });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(String(write.mock.calls[0]?.[0])).toContain("Scheduled systemd service restart");
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps external restarts synchronous when current process is outside the target unit cgroup", async () => {
+    vi.spyOn(fs, "readFile").mockImplementation(async (pathname) => {
+      if (pathLikeToString(pathname) === "/proc/self/cgroup") {
+        return "0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.service\n";
+      }
+      throw new Error(`unexpected readFile path: ${pathLikeToString(pathname)}`);
+    });
+    execFileMock
+      .mockImplementationOnce((_cmd, args, _opts, cb) => {
+        assertUserSystemctlArgs(args, "status");
+        cb(null, "", "");
+      })
+      .mockImplementationOnce((_cmd, args, _opts, cb) => {
+        assertUserSystemctlArgs(args, "restart", GATEWAY_SERVICE);
+        cb(null, "", "");
+      });
+
+    const { write, stdout } = createWritableStreamMock();
+    const result = await restartSystemdService({ stdout, env: {} });
+
+    expect(result).toEqual({ outcome: "completed" });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(String(write.mock.calls[0]?.[0])).toContain("Restarted systemd service");
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces systemd-run handoff failures", async () => {
+    vi.spyOn(fs, "readFile").mockImplementation(async (pathname) => {
+      if (pathLikeToString(pathname) === "/proc/self/cgroup") {
+        return "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openclaw-gateway.service\n";
+      }
+      throw new Error(`unexpected readFile path: ${pathLikeToString(pathname)}`);
+    });
+    execFileMock.mockImplementationOnce((_cmd, _args, _opts, cb) => {
+      const err = createExecFileError("systemd-run failed");
+      cb(err, "", "interactive authentication required");
+    });
+
+    await expect(
+      restartSystemdService({
+        stdout: { write: vi.fn() } as unknown as NodeJS.WritableStream,
+        env: {},
+      }),
+    ).rejects.toThrow("systemd restart handoff failed: interactive authentication required");
   });
 
   it("surfaces stop failures with systemctl detail", async () => {
