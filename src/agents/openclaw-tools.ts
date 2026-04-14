@@ -18,6 +18,7 @@ import { createAgentsListTool } from "./tools/agents-list-tool.js";
 import { createCanvasTool } from "./tools/canvas-tool.js";
 import type { AnyAgentTool } from "./tools/common.js";
 import { createCronTool } from "./tools/cron-tool.js";
+import { createEmbeddedCallGateway } from "./tools/embedded-gateway-stub.js";
 import { createGatewayTool } from "./tools/gateway-tool.js";
 import { createImageGenerateTool } from "./tools/image-generate-tool.js";
 import { createImageTool } from "./tools/image-tool.js";
@@ -228,12 +229,19 @@ export function createOpenClawTools(
     sandboxRoot: options?.sandboxRoot,
     workspaceDir,
   });
-  // In embedded (gateway-less) mode, only include tools that work without a
-  // running gateway WebSocket.  Gateway-dependent tools (sessions, cron, nodes,
-  // message, canvas, etc.) would fail at call time because `callGatewayTool`
-  // cannot connect.
+  // In embedded (gateway-less) mode, tools are split into three categories:
+  //   1. Fully local — work without a gateway (agents_list, tts, sessions_yield,
+  //      session_status, update_plan, subagents list action).
+  //   2. Local via stub — sessions_list and sessions_history use an embedded
+  //      callGateway stub that reads session data directly from disk.
+  //   3. Truly gateway-dependent — filtered out entirely (canvas, nodes, cron,
+  //      message, sessions_send, sessions_spawn, gateway).
   const embedded = isEmbeddedMode();
+  const effectiveCallGateway = embedded
+    ? createEmbeddedCallGateway()
+    : openClawToolsDeps.callGateway;
   const tools: AnyAgentTool[] = [
+    // --- Gateway-only tools (filtered in embedded mode) ---
     ...(embedded
       ? []
       : [
@@ -244,14 +252,11 @@ export function createOpenClawTools(
           }),
         ]),
     ...(!embedded && messageTool ? [messageTool] : []),
-    ...(embedded
-      ? []
-      : [
-          createTtsTool({
-            agentChannel: options?.agentChannel,
-            config: options?.config,
-          }),
-        ]),
+    // --- Fully local tools (always included) ---
+    createTtsTool({
+      agentChannel: options?.agentChannel,
+      config: options?.config,
+    }),
     ...collectPresentOpenClawTools([imageGenerateTool, musicGenerateTool, videoGenerateTool]),
     ...(embedded
       ? []
@@ -260,13 +265,12 @@ export function createOpenClawTools(
             agentSessionKey: options?.agentSessionKey,
             config: options?.config,
           }),
-          createAgentsListTool({
-            agentSessionKey: options?.agentSessionKey,
-            requesterAgentIdOverride: options?.requesterAgentIdOverride,
-          }),
         ]),
-    ...(!embedded &&
-    isUpdatePlanToolEnabledForOpenClawTools({
+    createAgentsListTool({
+      agentSessionKey: options?.agentSessionKey,
+      requesterAgentIdOverride: options?.requesterAgentIdOverride,
+    }),
+    ...(isUpdatePlanToolEnabledForOpenClawTools({
       config: resolvedConfig,
       agentSessionKey: options?.agentSessionKey,
       agentId: options?.requesterAgentIdOverride,
@@ -275,31 +279,29 @@ export function createOpenClawTools(
     })
       ? [createUpdatePlanTool()]
       : []),
+    // --- Session tools with embedded callGateway stub ---
+    createSessionsListTool({
+      agentSessionKey: options?.agentSessionKey,
+      sandboxed: options?.sandboxed,
+      config: resolvedConfig,
+      callGateway: effectiveCallGateway,
+    }),
+    createSessionsHistoryTool({
+      agentSessionKey: options?.agentSessionKey,
+      sandboxed: options?.sandboxed,
+      config: resolvedConfig,
+      callGateway: effectiveCallGateway,
+    }),
+    // --- Gateway-only session tools (filtered in embedded mode) ---
     ...(embedded
       ? []
       : [
-          createSessionsListTool({
-            agentSessionKey: options?.agentSessionKey,
-            sandboxed: options?.sandboxed,
-            config: resolvedConfig,
-            callGateway: openClawToolsDeps.callGateway,
-          }),
-          createSessionsHistoryTool({
-            agentSessionKey: options?.agentSessionKey,
-            sandboxed: options?.sandboxed,
-            config: resolvedConfig,
-            callGateway: openClawToolsDeps.callGateway,
-          }),
           createSessionsSendTool({
             agentSessionKey: options?.agentSessionKey,
             agentChannel: options?.agentChannel,
             sandboxed: options?.sandboxed,
             config: resolvedConfig,
             callGateway: openClawToolsDeps.callGateway,
-          }),
-          createSessionsYieldTool({
-            sessionId: options?.sessionId,
-            onYield: options?.onYield,
           }),
           createSessionsSpawnTool({
             agentSessionKey: options?.agentSessionKey,
@@ -314,15 +316,20 @@ export function createOpenClawTools(
             requesterAgentIdOverride: options?.requesterAgentIdOverride,
             workspaceDir: spawnWorkspaceDir,
           }),
-          createSubagentsTool({
-            agentSessionKey: options?.agentSessionKey,
-          }),
-          createSessionStatusTool({
-            agentSessionKey: options?.agentSessionKey,
-            config: resolvedConfig,
-            sandboxed: options?.sandboxed,
-          }),
         ]),
+    // --- Fully local tools (always included) ---
+    createSessionsYieldTool({
+      sessionId: options?.sessionId,
+      onYield: options?.onYield,
+    }),
+    createSubagentsTool({
+      agentSessionKey: options?.agentSessionKey,
+    }),
+    createSessionStatusTool({
+      agentSessionKey: options?.agentSessionKey,
+      config: resolvedConfig,
+      sandboxed: options?.sandboxed,
+    }),
     ...collectPresentOpenClawTools([webSearchTool, webFetchTool, imageTool, pdfTool]),
   ];
 
