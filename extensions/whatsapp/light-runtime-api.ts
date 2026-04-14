@@ -1,12 +1,3 @@
-export { getActiveWebListener } from "./src/active-listener.js";
-export {
-  getWebAuthAgeMs,
-  logWebSelfId,
-  logoutWeb,
-  pickWebChannel,
-  readWebSelfId,
-  WA_WEB_AUTH_DIR,
-  webAuthExists,
-} from "./src/auth-store.js";
-export { createWhatsAppLoginTool } from "./src/agent-tools-login.js";
-export { formatError, getStatusCode } from "./src/session-errors.js";
+// Keep the light runtime wrapper delegated to the dedicated light assembly so
+// lazy callers do not accidentally pull the heavy runtime graph.
+export * from "./src/light-runtime-api.js";
