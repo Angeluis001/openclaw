@@ -138,12 +138,16 @@ export function createNativeCommandsHarness(params?: {
   const handlers: Record<string, (ctx: unknown) => Promise<void>> = {};
   const sendMessage: AnyAsyncMock = vi.fn(async () => undefined);
   const setMyCommands: AnyAsyncMock = vi.fn(async () => undefined);
-  const getChatMemberCount: AnyAsyncMock = vi.fn(
-    params?.getChatMemberCount ?? (async () => 0),
-  );
-  const getChatMember: AnyAsyncMock = vi.fn(
-    params?.getChatMember ?? (async () => ({ status: "member" as const })),
-  );
+  const getChatMemberCount: AnyAsyncMock = vi.fn(async (...args: unknown[]) => {
+    const [chatId] = args as [number];
+    return params?.getChatMemberCount ? await params.getChatMemberCount(chatId) : 0;
+  });
+  const getChatMember: AnyAsyncMock = vi.fn(async (...args: unknown[]) => {
+    const [chatId, userId] = args as [number, number];
+    return params?.getChatMember
+      ? await params.getChatMember(chatId, userId)
+      : { status: "member" as const };
+  });
   const log: AnyMock = vi.fn();
   const telegramDeps = {
     loadConfig: vi.fn(() => params?.cfg ?? ({} as OpenClawConfig)),
