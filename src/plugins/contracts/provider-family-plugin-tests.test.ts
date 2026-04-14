@@ -76,6 +76,9 @@ const EXPECTED_SHARED_FAMILY_CONTRACTS: Record<string, ExpectedSharedFamilyContr
     replayFamilies: ["passthrough-gemini"],
     streamFamilies: ["openrouter-thinking"],
   },
+  plamo: {
+    replayFamilies: ["openai-compatible"],
+  },
   xai: {
     replayFamilies: ["openai-compatible"],
   },
