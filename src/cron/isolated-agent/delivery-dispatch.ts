@@ -738,6 +738,11 @@ export async function dispatchCronDelivery(
     if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
       return await finishSilentReplyDelivery();
     }
+    // Keep outputText in sync with the stripped synthesizedText so the
+    // queued cron awareness system event does not leak the raw NO_REPLY
+    // sentinel into main-session awareness (queueCronAwarenessSystemEvent
+    // prefers outputText over synthesizedText).
+    outputText = synthesizedText;
     if (params.isAborted()) {
       return params.withRunSession({
         status: "error",
