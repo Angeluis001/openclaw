@@ -482,18 +482,15 @@ export async function dispatchCronDelivery(
           if (isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
             text = undefined;
           } else {
-            if (startsWithSilentToken(text, SILENT_REPLY_TOKEN)) {
+            const hasLeadingSilentToken = startsWithSilentToken(text, SILENT_REPLY_TOKEN);
+            if (hasLeadingSilentToken) {
               text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
             }
-            // Strip all trailing sentinel occurrences (stripSilentToken
-            // removes one per call; loop until stable).  Use case-
-            // insensitive check to match isSilentReplyText() semantics.
-            while (text.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
-              const stripped = stripSilentToken(text, SILENT_REPLY_TOKEN);
-              if (stripped === text) {
-                break;
-              }
-              text = stripped;
+            if (
+              hasLeadingSilentToken ||
+              text.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())
+            ) {
+              text = stripSilentToken(text, SILENT_REPLY_TOKEN);
             }
             if (!text.trim() || isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
               text = undefined;
@@ -726,20 +723,25 @@ export async function dispatchCronDelivery(
       });
     }
     // Strip leading/embedded NO_REPLY tokens before the exact-match check
-    // so glued tokens like "NO_REPLYhello" are cleaned up.
-    if (startsWithSilentToken(synthesizedText, SILENT_REPLY_TOKEN)) {
+    // so glued tokens like "NO_REPLYhello" are cleaned up.  Mirrors the
+    // normalize-reply.ts single-call pattern for behavioral parity.
+    const hasLeadingSilentToken = startsWithSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+    if (hasLeadingSilentToken) {
       synthesizedText = stripLeadingSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
     }
-    while (synthesizedText.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
-      const stripped = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
-      if (stripped === synthesizedText) {
-        break;
-      }
-      synthesizedText = stripped;
+    if (
+      hasLeadingSilentToken ||
+      synthesizedText.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())
+    ) {
+      synthesizedText = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
     }
     if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
       return await finishSilentReplyDelivery();
     }
+    // Keep deliveryPayloads in sync with the stripped text so callers that
+    // inspect DispatchCronDeliveryState (for logging, replay, or audit) see
+    // the same cleaned text that gets delivered downstream.
+    deliveryPayloads = [{ text: synthesizedText }];
     if (params.isAborted()) {
       return params.withRunSession({
         status: "error",

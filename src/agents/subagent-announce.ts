@@ -140,17 +140,23 @@ function isWakeContinuationRun(runId: string): boolean {
  */
 function stripAndClassifyReply(text: string): string | null {
   let result = text;
-  if (startsWithSilentToken(result, SILENT_REPLY_TOKEN)) {
+  let didStrip = false;
+  const hasLeadingSilentToken = startsWithSilentToken(result, SILENT_REPLY_TOKEN);
+  if (hasLeadingSilentToken) {
     result = stripLeadingSilentToken(result, SILENT_REPLY_TOKEN);
+    didStrip = true;
   }
-  while (result.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
-    const stripped = stripSilentToken(result, SILENT_REPLY_TOKEN);
-    if (stripped === result) {
-      break;
-    }
-    result = stripped;
+  if (hasLeadingSilentToken || result.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())) {
+    result = stripSilentToken(result, SILENT_REPLY_TOKEN);
+    didStrip = true;
   }
-  if (!result.trim() || isSilentReplyText(result, SILENT_REPLY_TOKEN) || isAnnounceSkip(result)) {
+  // Only classify as silent when stripping actually removed NO_REPLY tokens.
+  // If no tokens were present, leave the reply untouched so the existing
+  // "(no output)" announce path runs instead of an early silent return.
+  if (
+    didStrip &&
+    (!result.trim() || isSilentReplyText(result, SILENT_REPLY_TOKEN) || isAnnounceSkip(result))
+  ) {
     return null;
   }
   return result;
