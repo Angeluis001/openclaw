@@ -3,6 +3,7 @@ import type { OpenClawConfig } from "../config/config.js";
 import { setActivePluginRegistry } from "../plugins/runtime.js";
 import { createOutboundTestPlugin, createTestRegistry } from "../test-utils/channel-plugins.js";
 import { resolveCommandAuthorization } from "./command-auth.js";
+import type { ChannelResolvedCommandAuthorization } from "./command-auth.types.js";
 import { hasControlCommand, hasInlineCommandTokens } from "./command-detection.js";
 import { listChatCommands } from "./commands-registry.js";
 import { parseActivationCommand } from "./group-activation.js";
@@ -370,6 +371,95 @@ describe("resolveCommandAuthorization", () => {
       const unauthorizedAuth = resolveWithCommandsAllowFrom("otheruser", false);
 
       expect(unauthorizedAuth.isAuthorizedSender).toBe(false);
+    });
+
+    it("keeps the fallback recomputation path unchanged when no resolved auth is provided", () => {
+      const auth = resolveCommandAuthorization({
+        ctx: makeWhatsAppContext("otheruser"),
+        cfg: commandsAllowFromConfig,
+        commandAuthorized: true,
+      });
+
+      expect(auth.isAuthorizedSender).toBe(false);
+    });
+
+    it("prefers channel-resolved authorization over config recomputation when provided", () => {
+      const auth = resolveCommandAuthorization({
+        ctx: makeWhatsAppContext("otheruser"),
+        cfg: commandsAllowFromConfig,
+        commandAuthorized: false,
+        channelResolvedCommandAuthorization: {
+          ownerList: ["+19995550123"],
+          senderIsOwner: true,
+          isAuthorizedSender: true,
+        },
+      });
+
+      expect(auth.ownerList).toEqual(["+19995550123"]);
+      expect(typeof auth.senderId).toBe("string");
+      expect(auth.senderId).not.toBe("");
+      expect(auth.senderIsOwner).toBe(true);
+      expect(auth.isAuthorizedSender).toBe(true);
+    });
+
+    it("warns and falls back when channel-resolved authorization is malformed", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const auth = resolveCommandAuthorization({
+          ctx: makeWhatsAppContext("otheruser"),
+          cfg: commandsAllowFromConfig,
+          commandAuthorized: false,
+          channelResolvedCommandAuthorization: {
+            ownerList: "not-an-array",
+            senderIsOwner: true,
+            isAuthorizedSender: true,
+          } as unknown as ChannelResolvedCommandAuthorization,
+        });
+
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining("malformed ChannelResolvedCommandAuthorization"),
+        );
+        expect(auth.providerId).toBe("whatsapp");
+        expect(auth.isAuthorizedSender).toBe(false);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("keeps provider inference in core when channel-resolved authorization is provided", () => {
+      const auth = resolveCommandAuthorization({
+        ctx: makeWhatsAppContext("otheruser"),
+        cfg: commandsAllowFromConfig,
+        commandAuthorized: false,
+        channelResolvedCommandAuthorization: {
+          ownerList: ["123"],
+          senderIsOwner: false,
+          isAuthorizedSender: false,
+        },
+      });
+
+      expect(auth.providerId).toBe("whatsapp");
+    });
+
+    it("preserves fallback provider inference when channel-resolved authorization is provided", () => {
+      const auth = resolveCommandAuthorization({
+        ctx: {
+          From: "telegram:123",
+        } as MsgContext,
+        cfg: {
+          channels: {
+            telegram: {},
+          },
+        } as OpenClawConfig,
+        commandAuthorized: false,
+        channelResolvedCommandAuthorization: {
+          ownerList: ["123"],
+          senderIsOwner: true,
+          isAuthorizedSender: true,
+        },
+      });
+
+      expect(auth.providerId).toBe("telegram");
     });
 
     it("uses commands.allowFrom provider-specific list over global", () => {

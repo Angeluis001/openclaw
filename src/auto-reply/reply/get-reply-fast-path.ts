@@ -11,6 +11,8 @@ import {
   normalizeOptionalLowercaseString,
   normalizeOptionalString,
 } from "../../shared/string-coerce.js";
+import { resolveCommandProviderIdFromContext } from "../command-auth.js";
+import type { ChannelResolvedCommandAuthorization } from "../command-auth.types.js";
 import { normalizeCommandBody } from "../commands-registry.js";
 import type { MsgContext, TemplateContext } from "../templating.js";
 import type { CommandContext } from "./commands-types.js";
@@ -159,20 +161,32 @@ export function buildFastReplyCommandContext(params: {
   isGroup: boolean;
   triggerBodyNormalized: string;
   commandAuthorized: boolean;
+  channelResolvedCommandAuthorization?: ChannelResolvedCommandAuthorization;
 }): CommandContext {
-  const { ctx, cfg, agentId, sessionKey, isGroup, triggerBodyNormalized, commandAuthorized } =
-    params;
+  const {
+    ctx,
+    cfg,
+    agentId,
+    sessionKey,
+    isGroup,
+    triggerBodyNormalized,
+    commandAuthorized,
+    channelResolvedCommandAuthorization,
+  } = params;
   const surface = normalizeOptionalLowercaseString(ctx.Surface ?? ctx.Provider) ?? "";
   const channel = normalizeOptionalLowercaseString(ctx.Provider ?? surface) ?? "";
   const from = normalizeOptionalString(ctx.From);
   const to = normalizeOptionalString(ctx.To);
+  const auth = channelResolvedCommandAuthorization;
+  const providerId = resolveCommandProviderIdFromContext({ ctx, cfg });
   return {
     surface,
     channel,
-    channelId: normalizeAnyChannelId(channel) ?? normalizeAnyChannelId(surface) ?? undefined,
-    ownerList: [],
-    senderIsOwner: false,
-    isAuthorizedSender: commandAuthorized,
+    channelId:
+      providerId ?? normalizeAnyChannelId(channel) ?? normalizeAnyChannelId(surface) ?? undefined,
+    ownerList: auth?.ownerList ?? [],
+    senderIsOwner: auth?.senderIsOwner ?? false,
+    isAuthorizedSender: auth?.isAuthorizedSender ?? commandAuthorized,
     senderId: from,
     abortKey: sessionKey ?? from ?? to,
     rawBodyNormalized: triggerBodyNormalized,

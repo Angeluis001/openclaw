@@ -17,17 +17,11 @@ import {
   isInternalMessageChannel,
   normalizeMessageChannel,
 } from "../utils/message-channel.js";
+import type {
+  ChannelResolvedCommandAuthorization,
+  CommandAuthorization,
+} from "./command-auth.types.js";
 import type { MsgContext } from "./templating.js";
-
-export type CommandAuthorization = {
-  providerId?: ChannelId;
-  ownerList: string[];
-  senderId?: string;
-  senderIsOwner: boolean;
-  isAuthorizedSender: boolean;
-  from?: string;
-  to?: string;
-};
 
 type InferredProviderCandidate = {
   providerId: ChannelId;
@@ -52,6 +46,60 @@ type OwnerAuthorizationState = {
   explicitOwners: string[];
   ownerList: string[];
 };
+
+function warnMalformedChannelResolvedCommandAuthorization(reason: string) {
+  console.warn(`[command-auth] ignoring malformed ChannelResolvedCommandAuthorization: ${reason}`);
+}
+
+export function resolveEffectiveCommandAuthorized(params: {
+  commandAuthorized: boolean;
+  channelResolvedCommandAuthorization?: ChannelResolvedCommandAuthorization;
+}): boolean {
+  const provided = resolveProvidedChannelCommandAuthorization({
+    channelResolvedCommandAuthorization: params.channelResolvedCommandAuthorization,
+    warnOnMalformed: false,
+  });
+  return provided?.isAuthorizedSender ?? params.commandAuthorized;
+}
+
+export function resolveCommandProviderIdFromContext(params: {
+  ctx: MsgContext;
+  cfg: OpenClawConfig;
+}): ChannelId | undefined {
+  return resolveProviderFromContext(params.ctx, params.cfg).providerId;
+}
+
+function resolveProvidedChannelCommandAuthorization(params: {
+  channelResolvedCommandAuthorization?: ChannelResolvedCommandAuthorization;
+  warnOnMalformed?: boolean;
+}): ChannelResolvedCommandAuthorization | undefined {
+  const { channelResolvedCommandAuthorization: provided } = params;
+  const maybeWarn = (reason: string) => {
+    if (params.warnOnMalformed !== false) {
+      warnMalformedChannelResolvedCommandAuthorization(reason);
+    }
+  };
+  if (!provided || typeof provided !== "object") {
+    return undefined;
+  }
+  if (!Array.isArray(provided.ownerList)) {
+    maybeWarn("ownerList must be an array");
+    return undefined;
+  }
+  if (typeof provided.senderIsOwner !== "boolean") {
+    maybeWarn("senderIsOwner must be a boolean");
+    return undefined;
+  }
+  if (typeof provided.isAuthorizedSender !== "boolean") {
+    maybeWarn("isAuthorizedSender must be a boolean");
+    return undefined;
+  }
+  return {
+    ownerList: normalizeStringEntries(provided.ownerList),
+    senderIsOwner: provided.senderIsOwner,
+    isAuthorizedSender: provided.isAuthorizedSender,
+  };
+}
 
 function resolveProviderFromContext(
   ctx: MsgContext,
@@ -627,17 +675,50 @@ export function resolveCommandAuthorization(params: {
   ctx: MsgContext;
   cfg: OpenClawConfig;
   commandAuthorized: boolean;
+  channelResolvedCommandAuthorization?: ChannelResolvedCommandAuthorization;
 }): CommandAuthorization {
-  const { ctx, cfg, commandAuthorized } = params;
-  const { providerId, hadResolutionError: providerResolutionError } = resolveProviderFromContext(
-    ctx,
-    cfg,
-  );
+  const { ctx, cfg, commandAuthorized, channelResolvedCommandAuthorization } = params;
+  const provided = resolveProvidedChannelCommandAuthorization({
+    channelResolvedCommandAuthorization,
+  });
+  const { providerId, hadResolutionError: providerResolutionError } = provided
+    ? {
+        providerId: resolveCommandProviderIdFromContext({ ctx, cfg }),
+        hadResolutionError: false,
+      }
+    : resolveProviderFromContext(ctx, cfg);
   const plugin = providerId
     ? ((getLoadedChannelPluginById(providerId) as ChannelPlugin | undefined) ?? undefined)
     : undefined;
   const from = normalizeOptionalString(ctx.From) ?? "";
   const to = normalizeOptionalString(ctx.To) ?? "";
+  const senderCandidates = resolveSenderCandidates({
+    plugin,
+    providerId,
+    cfg,
+    accountId: ctx.AccountId,
+    senderId: ctx.SenderId,
+    senderE164: ctx.SenderE164,
+    from,
+    chatType: ctx.ChatType,
+  });
+
+  if (provided) {
+    // Channel-provided command auth outcomes are authoritative, but core still
+    // derives sender identity from inbound context for non-authorization uses.
+    const matchedSender = provided.ownerList.length
+      ? senderCandidates.find((candidate) => provided.ownerList.includes(candidate))
+      : undefined;
+    return {
+      providerId,
+      ownerList: provided.ownerList,
+      senderId: matchedSender ?? senderCandidates[0] ?? from ?? to ?? "",
+      senderIsOwner: provided.senderIsOwner,
+      isAuthorizedSender: provided.isAuthorizedSender,
+      from: from || undefined,
+      to: to || undefined,
+    };
+  }
   const commandsAllowFromConfigured = Boolean(
     cfg.commands?.allowFrom && typeof cfg.commands.allowFrom === "object",
   );
@@ -669,16 +750,6 @@ export function resolveCommandAuthorization(params: {
     contextOwnerAllowFrom: ctx.OwnerAllowFrom,
   });
 
-  const senderCandidates = resolveSenderCandidates({
-    plugin,
-    providerId,
-    cfg,
-    accountId: ctx.AccountId,
-    senderId: ctx.SenderId,
-    senderE164: ctx.SenderE164,
-    from,
-    chatType: ctx.ChatType,
-  });
   const matchedSender = ownerState.ownerList.length
     ? senderCandidates.find((candidate) => ownerState.ownerList.includes(candidate))
     : undefined;
@@ -721,7 +792,7 @@ export function resolveCommandAuthorization(params: {
   return {
     providerId,
     ownerList: ownerState.ownerList,
-    senderId: senderId || undefined,
+    senderId: senderId || from || to || "",
     senderIsOwner,
     isAuthorizedSender,
     from: from || undefined,

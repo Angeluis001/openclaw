@@ -874,6 +874,8 @@ describe("plugin-sdk subpath exports", () => {
       "buildCommandsMessage",
       "buildCommandsMessagePaginated",
       "buildCommandsPaginationKeyboard",
+      "ChannelResolvedCommandAuthorization",
+      "CommandAuthorization",
       "buildHelpMessage",
       "buildModelsProviderData",
       "hasControlCommand",
@@ -890,6 +892,11 @@ describe("plugin-sdk subpath exports", () => {
       "resolveStoredModelOverride",
       "shouldComputeCommandAuthorized",
       "shouldHandleTextCommands",
+    ]);
+    expectSourceMentions("command-auth-native", [
+      "ChannelResolvedCommandAuthorization",
+      "CommandAuthorization",
+      "resolveCommandAuthorization",
     ]);
     expectSourceMentions("command-status", [
       "buildCommandsMessage",
