@@ -10,41 +10,35 @@ steps:
     when:
       - event: pull_request
 
-  deploy:
+  build-arm64:
+    image: docker:27-cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    commands:
+      - docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - docker buildx inspect cross-builder >/dev/null 2>&1 || docker buildx create --name cross-builder --use
+      - docker buildx use cross-builder
+      - docker buildx build --platform linux/arm64 --output type=docker,name=openclaw-gateway:deploy,dest=/tmp/openclaw-gateway.tar .
+      - ls -lh /tmp/openclaw-gateway.tar
+    when:
+      - branch: main
+        event: push
+
+  ship-and-load:
     image: alpine:3.20
     environment:
       DEPLOY_KEY:
         from_secret: openclaw_vm_ssh_key
       DEPLOY_HOST:
         from_secret: openclaw_vm_host
-      JUMP_HOST:
-        from_secret: openclaw_jump_host
-      JUMP_USER:
-        from_secret: openclaw_jump_user
     commands:
       - apk add --no-cache openssh-client
       - mkdir -p ~/.ssh && chmod 700 ~/.ssh
       - echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519
       - chmod 600 ~/.ssh/id_ed25519
-      - ssh-keyscan -H "$JUMP_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-      - |
-        cat > ~/.ssh/config <<EOF
-        Host jump
-          HostName $JUMP_HOST
-          User $JUMP_USER
-          IdentityFile ~/.ssh/id_ed25519
-          StrictHostKeyChecking no
-          UserKnownHostsFile /dev/null
-        Host vm
-          HostName $DEPLOY_HOST
-          User ubuntu
-          IdentityFile ~/.ssh/id_ed25519
-          ProxyJump jump
-          StrictHostKeyChecking no
-          UserKnownHostsFile /dev/null
-        EOF
-      - chmod 600 ~/.ssh/config
-      - ssh vm 'bash /home/ubuntu/openclaw-deploy.sh'
+      - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+      - scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no /tmp/openclaw-gateway.tar "ubuntu@$DEPLOY_HOST:/tmp/openclaw-gateway.tar"
+      - ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "ubuntu@$DEPLOY_HOST" 'docker load < /tmp/openclaw-gateway.tar && rm /tmp/openclaw-gateway.tar && docker image prune -f >/dev/null 2>&1 && docker images openclaw-gateway'
     when:
       - branch: main
         event: push
