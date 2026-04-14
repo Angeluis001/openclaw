@@ -77,7 +77,7 @@ function normalizeSystemdUnitName(value: string | undefined): string | null {
   return trimmed.endsWith(".service") ? trimmed : `${trimmed}.service`;
 }
 
-function matchesSystemdCgroupUnit(cgroupPath: string | undefined, unitName: string): boolean {
+function matchesSystemdCgroupUnit(cgroupPath: string, unitName: string): boolean {
   const normalizedPath = normalizeOptionalString(cgroupPath);
   if (!normalizedPath) {
     return false;
@@ -87,6 +87,15 @@ function matchesSystemdCgroupUnit(cgroupPath: string | undefined, unitName: stri
     normalizedPath.endsWith(`/${unitName}`) ||
     normalizedPath.includes(`/${unitName}/`)
   );
+}
+
+const SYSTEMD_RUNTIME_HINT_ENV_VARS = ["INVOCATION_ID", "SYSTEMD_EXEC_PID", "JOURNAL_STREAM"];
+
+function hasCurrentProcessSystemdRuntimeHint(env: NodeJS.ProcessEnv = process.env): boolean {
+  return SYSTEMD_RUNTIME_HINT_ENV_VARS.some((key) => {
+    const value = env[key];
+    return typeof value === "string" && value.trim().length > 0;
+  });
 }
 
 async function readCurrentProcessCgroupPaths(): Promise<string[]> {
@@ -105,7 +114,7 @@ async function readCurrentProcessCgroupPaths(): Promise<string[]> {
 
 async function isCurrentProcessSystemdServiceUnit(
   unitName: string,
-  env: NodeJS.ProcessEnv = process.env,
+  currentEnv: NodeJS.ProcessEnv = process.env,
 ): Promise<boolean> {
   const normalizedUnitName = normalizeSystemdUnitName(unitName);
   if (!normalizedUnitName) {
@@ -115,9 +124,10 @@ async function isCurrentProcessSystemdServiceUnit(
   if (cgroupPaths.some((cgroupPath) => matchesSystemdCgroupUnit(cgroupPath, normalizedUnitName))) {
     return true;
   }
-  const configuredUnitName = normalizeSystemdUnitName(env.OPENCLAW_SYSTEMD_UNIT);
+  const configuredUnitName = normalizeSystemdUnitName(currentEnv.OPENCLAW_SYSTEMD_UNIT);
   return (
-    normalizeOptionalLowercaseString(env.OPENCLAW_SERVICE_KIND) === "gateway" &&
+    hasCurrentProcessSystemdRuntimeHint(currentEnv) &&
+    normalizeOptionalLowercaseString(currentEnv.OPENCLAW_SERVICE_KIND) === "gateway" &&
     configuredUnitName === normalizedUnitName
   );
 }
@@ -125,8 +135,13 @@ async function isCurrentProcessSystemdServiceUnit(
 function buildSystemdRestartHandoffScript(): string {
   return `wait_pid="$1"
  target_unit="$2"
+ deadline=$(( $(date +%s) + 30 ))
  if [ -n "$wait_pid" ] && [ "$wait_pid" -gt 1 ] 2>/dev/null; then
    while kill -0 "$wait_pid" >/dev/null 2>&1; do
+     if [ "$(date +%s)" -ge "$deadline" ]; then
+       echo "openclaw-systemd-restart-handoff: timed out waiting for pid $wait_pid to exit; continuing restart" >&2
+       break
+     fi
      sleep 0.1
    done
  fi
@@ -752,7 +767,7 @@ export async function restartSystemdService({
 }: GatewayServiceControlArgs): Promise<GatewayServiceRestartResult> {
   const effectiveEnv = env ?? process.env;
   const unitName = `${resolveSystemdServiceName(effectiveEnv)}.service`;
-  if (await isCurrentProcessSystemdServiceUnit(unitName, effectiveEnv)) {
+  if (await isCurrentProcessSystemdServiceUnit(unitName)) {
     const handoff = await scheduleDetachedSystemdRestartHandoff({
       env: effectiveEnv,
       unitName,
