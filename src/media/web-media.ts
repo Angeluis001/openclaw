@@ -83,6 +83,16 @@ const HOST_READ_ALLOWED_DOCUMENT_MIMES = new Set([
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "text/html",
+  "text/xml",
+  "text/css",
+  "application/xml",
+]);
+const HOST_READ_ALLOWED_FALLBACK_DOCUMENT_MIMES = new Set([
+  "text/html",
+  "text/xml",
+  "text/css",
+  "application/xml",
 ]);
 const MB = 1024 * 1024;
 
@@ -136,12 +146,9 @@ function assertHostReadMediaAllowed(params: {
   if (
     params.kind === "document" &&
     normalizedMime &&
-    HOST_READ_ALLOWED_DOCUMENT_MIMES.has(normalizedMime)
+    HOST_READ_ALLOWED_FALLBACK_DOCUMENT_MIMES.has(normalizedMime)
   ) {
-    throw new LocalMediaAccessError(
-      "path-not-allowed",
-      `Host-local media sends require buffer-verified media/document types (got fallback ${normalizedMime}).`,
-    );
+    return;
   }
   throw new LocalMediaAccessError(
     "path-not-allowed",
