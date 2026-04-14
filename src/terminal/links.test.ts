@@ -6,19 +6,15 @@ describe("formatDocsLink", () => {
   //   "TypeError: Cannot read properties of undefined (reading 'trim')"
   // when a ChannelMeta entry reached this helper without a `docsPath`.
   it("does not throw when path is undefined", () => {
-    expect(() =>
-      formatDocsLink(undefined as unknown as string, "label", { force: false }),
-    ).not.toThrow();
+    expect(() => formatDocsLink(undefined, "label", { force: false })).not.toThrow();
   });
 
   it("does not throw when path is null", () => {
-    expect(() =>
-      formatDocsLink(null as unknown as string, "label", { force: false }),
-    ).not.toThrow();
+    expect(() => formatDocsLink(null, "label", { force: false })).not.toThrow();
   });
 
   it("falls back to the docs root when path is missing", () => {
-    const out = formatDocsLink(undefined as unknown as string, "label", { force: false });
+    const out = formatDocsLink(undefined, "label", { force: false });
     expect(out).toContain("https://docs.openclaw.ai");
   });
 
