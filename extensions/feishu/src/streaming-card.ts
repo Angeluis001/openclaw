@@ -63,12 +63,19 @@ export function sanitizeCardKitMarkdown(text: string): string {
   }
   result = fencedParts.join("");
 
-  // --- 3. Escape problematic angle brackets outside code spans ---
+  // --- 3. Escape problematic angle brackets outside code spans/fences ---
   // We replace bare `<` that don't look like valid HTML/Feishu tags.
   // Valid patterns we preserve: <br>, <b>, <i>, <a href=...>, <at ...>, etc.
   // Everything else (e.g. `< foo`, `<3`, `x < y`) gets escaped.
+  // Protect both fenced code blocks and inline code spans so markdown rendered
+  // code (e.g. `if x < y:` inside ```python) isn't corrupted by the regex.
+  const codeBlocks: string[] = [];
+  result = result.replace(/```[\s\S]*?```/g, (match) => {
+    codeBlocks.push(match);
+    return `\x00CODEBLOCK${codeBlocks.length - 1}\x00`;
+  });
   const codeSpans: string[] = [];
-  result = result.replace(/`[^`]*`/g, (match) => {
+  result = result.replace(/`[^`\n]*`/g, (match) => {
     codeSpans.push(match);
     return `\x00CODESPAN${codeSpans.length - 1}\x00`;
   });
@@ -79,6 +86,7 @@ export function sanitizeCardKitMarkdown(text: string): string {
     },
   );
   result = result.replace(/\x00CODESPAN(\d+)\x00/g, (_, idx) => codeSpans[Number(idx)]);
+  result = result.replace(/\x00CODEBLOCK(\d+)\x00/g, (_, idx) => codeBlocks[Number(idx)]);
 
   return result;
 }
