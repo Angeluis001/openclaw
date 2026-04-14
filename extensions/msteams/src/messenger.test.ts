@@ -206,6 +206,7 @@ describe("msteams messenger", () => {
         activityId: "activity123",
         user: { id: "user123", name: "User" },
         agent: { id: "bot123", name: "Bot" },
+        tenantId: "tenant-123",
         conversation: {
           id: "19:abc@thread.tacv2",
           conversationType: "channel",
