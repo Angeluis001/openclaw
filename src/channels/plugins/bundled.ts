@@ -203,10 +203,45 @@ const pluginLoadInProgressIds = new Set<ChannelId>();
 const setupPluginLoadInProgressIds = new Set<ChannelId>();
 const entryLoadInProgressIds = new Set<ChannelId>();
 const lazyEntriesById = new Map<ChannelId, GeneratedBundledChannelEntry | null>();
-const lazyPluginsById = new Map<ChannelId, ChannelPlugin>();
-const lazySetupPluginsById = new Map<ChannelId, ChannelPlugin>();
+const lazyPluginsById = new Map<ChannelId, ChannelPlugin | null>();
+const lazySetupPluginsById = new Map<ChannelId, ChannelPlugin | null>();
 const lazySecretsById = new Map<ChannelId, ChannelPlugin["secrets"] | null>();
 const lazySetupSecretsById = new Map<ChannelId, ChannelPlugin["secrets"] | null>();
+
+function sanitizeLogFragment(value: unknown): string {
+  let sanitized = "";
+  for (const char of String(value)) {
+    const codePoint = char.codePointAt(0);
+    sanitized +=
+      codePoint === undefined ||
+      codePoint < 0x20 ||
+      codePoint === 0x7f ||
+      codePoint === 0x2028 ||
+      codePoint === 0x2029
+        ? " "
+        : char;
+  }
+  return sanitized;
+}
+
+function warnBrokenBundledChannelLoad(params: {
+  id: ChannelId;
+  error: unknown;
+  kind: "plugin" | "setup" | "secrets" | "setup-secrets";
+}): void {
+  const detail = sanitizeLogFragment(formatErrorMessage(params.error));
+  const target =
+    params.kind === "setup"
+      ? "setup entry"
+      : params.kind === "secrets"
+        ? "secrets"
+        : params.kind === "setup-secrets"
+          ? "setup secrets"
+          : "entry";
+  log.warn(
+    `[channels] failed to load bundled channel ${target} ${sanitizeLogFragment(params.id)}: ${detail}`,
+  );
+}
 
 function resolveBundledChannelMetadata(id: ChannelId): BundledChannelPluginMetadata | undefined {
   return listBundledChannelMetadata().find(
@@ -264,9 +299,8 @@ export function listBundledChannelSetupPlugins(): readonly ChannelPlugin[] {
 }
 
 export function getBundledChannelPlugin(id: ChannelId): ChannelPlugin | undefined {
-  const cached = lazyPluginsById.get(id);
-  if (cached) {
-    return cached;
+  if (lazyPluginsById.has(id)) {
+    return lazyPluginsById.get(id) ?? undefined;
   }
   if (pluginLoadInProgressIds.has(id)) {
     return undefined;
@@ -277,9 +311,15 @@ export function getBundledChannelPlugin(id: ChannelId): ChannelPlugin | undefine
   }
   pluginLoadInProgressIds.add(id);
   try {
-    const plugin = entry.loadChannelPlugin();
-    lazyPluginsById.set(id, plugin);
-    return plugin;
+    try {
+      const plugin = entry.loadChannelPlugin();
+      lazyPluginsById.set(id, plugin);
+      return plugin;
+    } catch (error) {
+      warnBrokenBundledChannelLoad({ id, error, kind: "plugin" });
+      lazyPluginsById.set(id, null);
+      return undefined;
+    }
   } finally {
     pluginLoadInProgressIds.delete(id);
   }
@@ -293,15 +333,20 @@ export function getBundledChannelSecrets(id: ChannelId): ChannelPlugin["secrets"
   if (!entry) {
     return undefined;
   }
-  const secrets = entry.loadChannelSecrets?.() ?? getBundledChannelPlugin(id)?.secrets;
-  lazySecretsById.set(id, secrets ?? null);
-  return secrets;
+  try {
+    const secrets = entry.loadChannelSecrets?.() ?? getBundledChannelPlugin(id)?.secrets;
+    lazySecretsById.set(id, secrets ?? null);
+    return secrets;
+  } catch (error) {
+    warnBrokenBundledChannelLoad({ id, error, kind: "secrets" });
+    lazySecretsById.set(id, null);
+    return undefined;
+  }
 }
 
 export function getBundledChannelSetupPlugin(id: ChannelId): ChannelPlugin | undefined {
-  const cached = lazySetupPluginsById.get(id);
-  if (cached) {
-    return cached;
+  if (lazySetupPluginsById.has(id)) {
+    return lazySetupPluginsById.get(id) ?? undefined;
   }
   if (setupPluginLoadInProgressIds.has(id)) {
     return undefined;
@@ -312,9 +357,15 @@ export function getBundledChannelSetupPlugin(id: ChannelId): ChannelPlugin | und
   }
   setupPluginLoadInProgressIds.add(id);
   try {
-    const plugin = entry.loadSetupPlugin();
-    lazySetupPluginsById.set(id, plugin);
-    return plugin;
+    try {
+      const plugin = entry.loadSetupPlugin();
+      lazySetupPluginsById.set(id, plugin);
+      return plugin;
+    } catch (error) {
+      warnBrokenBundledChannelLoad({ id, error, kind: "setup" });
+      lazySetupPluginsById.set(id, null);
+      return undefined;
+    }
   } finally {
     setupPluginLoadInProgressIds.delete(id);
   }
@@ -328,9 +379,15 @@ export function getBundledChannelSetupSecrets(id: ChannelId): ChannelPlugin["sec
   if (!entry) {
     return undefined;
   }
-  const secrets = entry.loadSetupSecrets?.() ?? getBundledChannelSetupPlugin(id)?.secrets;
-  lazySetupSecretsById.set(id, secrets ?? null);
-  return secrets;
+  try {
+    const secrets = entry.loadSetupSecrets?.() ?? getBundledChannelSetupPlugin(id)?.secrets;
+    lazySetupSecretsById.set(id, secrets ?? null);
+    return secrets;
+  } catch (error) {
+    warnBrokenBundledChannelLoad({ id, error, kind: "setup-secrets" });
+    lazySetupSecretsById.set(id, null);
+    return undefined;
+  }
 }
 
 export function requireBundledChannelPlugin(id: ChannelId): ChannelPlugin {
