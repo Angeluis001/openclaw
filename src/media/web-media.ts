@@ -83,10 +83,6 @@ const HOST_READ_ALLOWED_DOCUMENT_MIMES = new Set([
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "text/html",
-  "text/xml",
-  "text/css",
-  "application/xml",
 ]);
 const HOST_READ_ALLOWED_FALLBACK_DOCUMENT_MIMES = new Set([
   "text/html",
