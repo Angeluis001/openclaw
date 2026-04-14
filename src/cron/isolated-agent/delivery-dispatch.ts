@@ -738,10 +738,6 @@ export async function dispatchCronDelivery(
     if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
       return await finishSilentReplyDelivery();
     }
-    // Keep deliveryPayloads in sync with the stripped text so callers that
-    // inspect DispatchCronDeliveryState (for logging, replay, or audit) see
-    // the same cleaned text that gets delivered downstream.
-    deliveryPayloads = [{ text: synthesizedText }];
     if (params.isAborted()) {
       return params.withRunSession({
         status: "error",
