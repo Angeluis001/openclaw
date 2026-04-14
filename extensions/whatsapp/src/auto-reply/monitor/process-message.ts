@@ -1,3 +1,4 @@
+import { normalizeNonTelegramGroupPolicy } from "openclaw/plugin-sdk/runtime-group-policy";
 import { resolveWhatsAppAccount } from "../../accounts.js";
 import { getPrimaryIdentityId, getSelfIdentity, getSenderIdentity } from "../../identity.js";
 import { newConnectionId } from "../../reconnect.js";
@@ -63,10 +64,13 @@ async function resolveWhatsAppCommandAuthorized(params: {
 
   const account = resolveWhatsAppAccount({ cfg: params.cfg, accountId: params.msg.accountId });
   const dmPolicy = account.dmPolicy ?? "pairing";
-  const groupPolicy = account.groupPolicy ?? "allowlist";
+  const groupPolicy = normalizeNonTelegramGroupPolicy(account.groupPolicy ?? "allowlist");
   const configuredAllowFrom = account.allowFrom ?? [];
+  const defaultGroupAllowFrom = params.cfg.channels?.defaults?.groupAllowFrom;
   const configuredGroupAllowFrom =
-    account.groupAllowFrom ?? (configuredAllowFrom.length > 0 ? configuredAllowFrom : undefined);
+    account.groupAllowFrom ??
+    defaultGroupAllowFrom ??
+    (configuredAllowFrom.length > 0 ? configuredAllowFrom : undefined);
 
   const storeAllowFrom = isGroup
     ? []
@@ -153,10 +157,23 @@ export async function processMessage(params: {
     accountId: account.accountId,
   });
   const configuredAllowFrom = account.allowFrom ?? [];
+  // Mirror the fallback order used by inbound access control and command
+  // authorization so context-visibility filtering, allow-gating, and command
+  // gating agree on the same sender list. Without this, a config that relies
+  // on `channels.defaults.groupAllowFrom` can accept group messages but then
+  // drop/allow history context using an empty allowlist.
+  // `channels.defaults.groupAllowFrom` is typed as `Array<string | number>`
+  // but the visibility resolvers only consume string identifiers; coerce the
+  // numeric entries to strings instead of widening the downstream signature.
+  const defaultGroupAllowFrom = params.cfg.channels?.defaults?.groupAllowFrom?.map((entry) =>
+    String(entry),
+  );
   const configuredGroupAllowFrom =
-    account.groupAllowFrom ?? (configuredAllowFrom.length > 0 ? configuredAllowFrom : undefined);
+    account.groupAllowFrom ??
+    defaultGroupAllowFrom ??
+    (configuredAllowFrom.length > 0 ? configuredAllowFrom : undefined);
   const groupAllowFrom = configuredGroupAllowFrom ?? [];
-  const groupPolicy = account.groupPolicy ?? "allowlist";
+  const groupPolicy = normalizeNonTelegramGroupPolicy(account.groupPolicy ?? "allowlist");
   const { storePath, envelopeOptions, previousTimestamp } = resolveInboundSessionEnvelopeContext({
     cfg: params.cfg,
     agentId: params.route.agentId,

@@ -128,10 +128,26 @@ export function createNativeCommandsHarness(params?: {
   nativeEnabled?: boolean;
   groupConfig?: Record<string, unknown>;
   resolveGroupPolicy?: () => ChannelGroupPolicy;
+  // Optional membership hooks used by `groupPolicy="members"` tests to simulate
+  // the Telegram member-list API. When omitted, defaults return an empty group
+  // — enough for the existing non-members test cases, which never call them.
+  getChatMemberCount?: (chatId: number) => Promise<number>;
+  getChatMember?: (chatId: number, userId: number) => Promise<{ status: string }>;
+  botId?: number;
 }): NativeCommandHarness {
   const handlers: Record<string, (ctx: unknown) => Promise<void>> = {};
   const sendMessage: AnyAsyncMock = vi.fn(async () => undefined);
   const setMyCommands: AnyAsyncMock = vi.fn(async () => undefined);
+  const getChatMemberCount: AnyAsyncMock = vi.fn(async (...args: unknown[]) => {
+    const [chatId] = args as [number];
+    return params?.getChatMemberCount ? await params.getChatMemberCount(chatId) : 0;
+  });
+  const getChatMember: AnyAsyncMock = vi.fn(async (...args: unknown[]) => {
+    const [chatId, userId] = args as [number, number];
+    return params?.getChatMember
+      ? await params.getChatMember(chatId, userId)
+      : { status: "member" as const };
+  });
   const log: AnyMock = vi.fn();
   const telegramDeps = {
     loadConfig: vi.fn(() => params?.cfg ?? ({} as OpenClawConfig)),
@@ -143,9 +159,12 @@ export function createNativeCommandsHarness(params?: {
     syncTelegramMenuCommands: vi.fn(),
   };
   const bot = {
+    botInfo: { id: params?.botId ?? 777 },
     api: {
       setMyCommands,
       sendMessage,
+      getChatMemberCount,
+      getChatMember,
     },
     command: (name: string, handler: (ctx: unknown) => Promise<void>) => {
       handlers[name] = handler;
