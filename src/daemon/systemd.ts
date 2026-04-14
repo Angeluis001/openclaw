@@ -98,7 +98,7 @@ function hasCurrentProcessSystemdRuntimeHint(env: NodeJS.ProcessEnv = process.en
   });
 }
 
-async function readCurrentProcessCgroupPaths(): Promise<string[]> {
+async function readCurrentProcessCgroupPaths(): Promise<string[] | null> {
   try {
     const raw = await fs.readFile("/proc/self/cgroup", "utf8");
     return raw
@@ -108,7 +108,7 @@ async function readCurrentProcessCgroupPaths(): Promise<string[]> {
       .map((line) => line.split(":").slice(2).join(":").trim())
       .filter(Boolean);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -121,8 +121,10 @@ async function isCurrentProcessSystemdServiceUnit(
     return false;
   }
   const cgroupPaths = await readCurrentProcessCgroupPaths();
-  if (cgroupPaths.some((cgroupPath) => matchesSystemdCgroupUnit(cgroupPath, normalizedUnitName))) {
-    return true;
+  if (cgroupPaths !== null) {
+    return cgroupPaths.some((cgroupPath) =>
+      matchesSystemdCgroupUnit(cgroupPath, normalizedUnitName),
+    );
   }
   const configuredUnitName = normalizeSystemdUnitName(currentEnv.OPENCLAW_SYSTEMD_UNIT);
   return (

@@ -953,6 +953,33 @@ describe("systemd service control", () => {
     expect(execFileMock).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps external restarts synchronous when cgroup is readable but current-process runtime hints match", async () => {
+    setCurrentProcessSystemdGatewayEnv();
+    vi.spyOn(fs, "readFile").mockImplementation(async (pathname) => {
+      if (pathLikeToString(pathname) === "/proc/self/cgroup") {
+        return "0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.service\n";
+      }
+      throw new Error(`unexpected readFile path: ${pathLikeToString(pathname)}`);
+    });
+    execFileMock
+      .mockImplementationOnce((_cmd, args, _opts, cb) => {
+        assertUserSystemctlArgs(args, "status");
+        cb(null, "", "");
+      })
+      .mockImplementationOnce((_cmd, args, _opts, cb) => {
+        assertUserSystemctlArgs(args, "restart", GATEWAY_SERVICE);
+        cb(null, "", "");
+      });
+
+    const { write, stdout } = createWritableStreamMock();
+    const result = await restartSystemdService({ stdout, env: {} });
+
+    expect(result).toEqual({ outcome: "completed" });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(String(write.mock.calls[0]?.[0])).toContain("Restarted systemd service");
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+  });
+
   it("schedules restart handoff when cgroup lookup fails but the current process env proves the unit", async () => {
     setCurrentProcessSystemdGatewayEnv();
     vi.spyOn(fs, "readFile").mockRejectedValue(new Error("missing cgroup"));
