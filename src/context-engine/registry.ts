@@ -4,10 +4,28 @@ import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import type { ContextEngine } from "./types.js";
 
 /**
+ * Runtime context passed to context engine factories during resolution.
+ * Provides config and path information so plugins can initialize engines
+ * without fragile workarounds.
+ */
+export type ContextEngineFactoryContext = {
+  config: OpenClawConfig;
+  agentDir?: string;
+  workspaceDir?: string;
+  sessionKey?: string;
+};
+
+/**
  * A factory that creates a ContextEngine instance.
  * Supports async creation for engines that need DB connections etc.
+ *
+ * Factories may accept an optional {@link ContextEngineFactoryContext} parameter
+ * for runtime context. No-arg factories remain supported for backward compatibility
+ * since the parameter is optional.
  */
-export type ContextEngineFactory = () => ContextEngine | Promise<ContextEngine>;
+export type ContextEngineFactory = (
+  ctx?: ContextEngineFactoryContext,
+) => ContextEngine | Promise<ContextEngine>;
 export type ContextEngineRegistrationResult = { ok: true } | { ok: false; existingOwner: string };
 
 type RegisterContextEngineForOwnerOptions = {
@@ -443,15 +461,32 @@ function describeResolvedContextEngineContractError(
 // ---------------------------------------------------------------------------
 
 /**
+ * Options for {@link resolveContextEngine}.
+ */
+export type ResolveContextEngineOptions = {
+  agentDir?: string;
+  workspaceDir?: string;
+  sessionKey?: string;
+};
+
+/**
  * Resolve which ContextEngine to use based on plugin slot configuration.
  *
  * Resolution order:
  *   1. `config.plugins.slots.contextEngine` (explicit slot override)
  *   2. Default slot value ("legacy")
  *
+ * When `config` is provided it is forwarded to the factory as part of a
+ * {@link ContextEngineFactoryContext}. Additional runtime paths and keys
+ * can be supplied via `options`. No-arg factories still work — the context
+ * parameter is silently ignored by factories that don't declare it.
+ *
  * Throws if the resolved engine id has no registered factory.
  */
-export async function resolveContextEngine(config?: OpenClawConfig): Promise<ContextEngine> {
+export async function resolveContextEngine(
+  config?: OpenClawConfig,
+  options?: ResolveContextEngineOptions,
+): Promise<ContextEngine> {
   const slotValue = config?.plugins?.slots?.contextEngine;
   const engineId =
     typeof slotValue === "string" && slotValue.trim()
@@ -466,7 +501,14 @@ export async function resolveContextEngine(config?: OpenClawConfig): Promise<Con
     );
   }
 
-  const engine = await entry.factory();
+  const factoryCtx: ContextEngineFactoryContext = {
+    config: config ?? ({} as OpenClawConfig),
+    agentDir: options?.agentDir,
+    workspaceDir: options?.workspaceDir,
+    sessionKey: options?.sessionKey,
+  };
+
+  const engine = await entry.factory(factoryCtx);
   const contractError = describeResolvedContextEngineContractError(engineId, engine);
   if (contractError) {
     throw new Error(contractError);
