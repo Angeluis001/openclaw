@@ -208,12 +208,13 @@ export const resolveBuildRequirement = (deps) => {
   if (deps.env.OPENCLAW_FORCE_BUILD === "1") {
     return { shouldBuild: true, reason: "force_build" };
   }
-  if (
-    deps.env.OPENCLAW_BUILD_PRIVATE_QA === "1" &&
-    deps.privateQaDistEntry &&
-    statMtime(deps.privateQaDistEntry, deps.fs) == null
-  ) {
-    return { shouldBuild: true, reason: "missing_private_qa_dist" };
+  if (deps.env.OPENCLAW_BUILD_PRIVATE_QA === "1") {
+    if (deps.privateQaDistEntry && statMtime(deps.privateQaDistEntry, deps.fs) == null) {
+      return { shouldBuild: true, reason: "missing_private_qa_dist" };
+    }
+    if (deps.privateQaSdkEntry && statMtime(deps.privateQaSdkEntry, deps.fs) == null) {
+      return { shouldBuild: true, reason: "missing_private_qa_sdk_dist" };
+    }
   }
   const stamp = readBuildStamp(deps);
   if (stamp.mtime == null) {
@@ -349,7 +350,7 @@ const runOpenClaw = async (deps) => {
 
 const syncRuntimeArtifacts = (deps) => {
   try {
-    deps.runRuntimePostBuild({ cwd: deps.cwd });
+    deps.runRuntimePostBuild({ cwd: deps.cwd, env: deps.env });
   } catch (error) {
     logRunner(
       `Failed to write runtime build artifacts: ${error?.message ?? "unknown error"}`,
@@ -398,6 +399,7 @@ export async function runNodeMain(params = {}) {
   }));
   deps.configFiles = runNodeConfigFiles.map((filePath) => path.join(deps.cwd, filePath));
   deps.privateQaDistEntry = path.join(deps.distRoot, "extensions", "qa-lab", "cli.js");
+  deps.privateQaSdkEntry = path.join(deps.distRoot, "plugin-sdk", "qa-lab.js");
   if (deps.args[0] === "qa") {
     deps.env.OPENCLAW_BUILD_PRIVATE_QA = "1";
     deps.env.OPENCLAW_ENABLE_PRIVATE_QA_CLI = "1";

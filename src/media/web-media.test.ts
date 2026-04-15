@@ -17,6 +17,7 @@ let stateDir = "";
 let canvasPngFile = "";
 let workspaceDir = "";
 let workspacePngFile = "";
+let htmlFile = "";
 
 beforeAll(async () => {
   ({ loadWebMedia } = await import("./web-media.js"));
@@ -27,6 +28,8 @@ beforeAll(async () => {
   workspacePngFile = path.join(workspaceDir, "chart.png");
   await fs.mkdir(workspaceDir, { recursive: true });
   await fs.writeFile(workspacePngFile, Buffer.from(TINY_PNG_BASE64, "base64"));
+  htmlFile = path.join(fixtureRoot, "report.html");
+  await fs.writeFile(htmlFile, "<!doctype html><html><body>ok</body></html>", "utf8");
   stateDir = resolveStateDir();
   canvasPngFile = path.join(
     stateDir,
@@ -185,6 +188,19 @@ describe("loadWebMedia", () => {
     });
   });
 
+  it("allows host-read HTML files when MIME is inferred from the file path fallback", async () => {
+    const result = await loadWebMedia(htmlFile, {
+      maxBytes: 1024 * 1024,
+      localRoots: "any",
+      readFile: async (filePath) => await fs.readFile(filePath),
+      hostReadCapability: true,
+    });
+    expect(result.kind).toBe("document");
+    expect(result.contentType).toBe("text/html");
+    expect(result.fileName).toBe("report.html");
+    expect(result.buffer.toString("utf8")).toContain("<!doctype html>");
+  });
+
   it("allows host-read CSV files", async () => {
     const csvFile = path.join(fixtureRoot, "data.csv");
     await fs.writeFile(csvFile, "name,value\nfoo,1\nbar,2\n", "utf8");
@@ -308,13 +324,13 @@ describe("loadWebMedia", () => {
       label: "CSV",
       fileName: "legacy.csv",
       contentType: "text/csv",
-      body: Buffer.from("caf\xe9,ni\xf1o\n", "latin1"),
+      body: Buffer.from("café,niño\n", "latin1"),
     },
     {
       label: "Markdown",
       fileName: "legacy.md",
       contentType: "text/markdown",
-      body: Buffer.from("R\xe9sum\xe9\nni\xf1o\n", "latin1"),
+      body: Buffer.from("Résumé\nniño\n", "latin1"),
     },
   ])(
     "loads valid single-byte encoded %s files when host-read capability is enabled",
