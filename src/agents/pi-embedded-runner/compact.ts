@@ -70,6 +70,7 @@ import {
   consumeCompactionSafeguardCancelReason,
   setCompactionSafeguardCancelReason,
 } from "../pi-hooks/compaction-safeguard-runtime.js";
+import { applyPiCompactionSettingsFromConfig } from "../pi-settings.js";
 import { createPreparedEmbeddedPiSettingsManager } from "../pi-project-settings.js";
 import { createOpenClawCodingTools } from "../pi-tools.js";
 import { wrapStreamFnTextTransforms } from "../plugin-text-transforms.js";
@@ -810,6 +811,11 @@ export async function compactEmbeddedPiSessionDirect(
           extensionFactories,
         });
         await resourceLoader.reload();
+        applyPiCompactionSettingsFromConfig({
+          settingsManager,
+          cfg: params.config,
+          contextTokenBudget: ctxInfo.tokens,
+        });
       }
 
       const { builtInTools, customTools } = splitSdkTools({
