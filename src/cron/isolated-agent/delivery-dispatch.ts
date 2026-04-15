@@ -470,9 +470,11 @@ export async function dispatchCronDelivery(
             ? [{ text: synthesizedText }]
             : [];
       // Suppress NO_REPLY sentinel so it never leaks to external channels.
-      // For exact-match silent text, clear it (preserve media/interactive);
-      // for mixed-content text, strip leading/embedded tokens.  Drop payloads
-      // only when no content remains (mirrors normalize-reply.ts logic).
+      // For exact-match silent text, clear it; for mixed-content text with a
+      // trailing NO_REPLY token, suppress the entire payload — the agent
+      // signalled suppression regardless of any preceding filler text.
+      // This also handles repeated trailing tokens without a strip loop.
+      let anySilentTokenStripped = false;
       const payloadsForDelivery = rawPayloads
         .map((p) => {
           if (!p.text) {
@@ -481,16 +483,19 @@ export async function dispatchCronDelivery(
           let text: string | undefined = p.text;
           if (isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
             text = undefined;
+            anySilentTokenStripped = true;
           } else {
             const hasLeadingSilentToken = startsWithSilentToken(text, SILENT_REPLY_TOKEN);
             if (hasLeadingSilentToken) {
               text = stripLeadingSilentToken(text, SILENT_REPLY_TOKEN);
+              anySilentTokenStripped = true;
             }
             if (
               hasLeadingSilentToken ||
               text.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())
             ) {
               text = stripSilentToken(text, SILENT_REPLY_TOKEN);
+              anySilentTokenStripped = true;
             }
             if (!text.trim() || isSilentReplyText(text, SILENT_REPLY_TOKEN)) {
               text = undefined;
@@ -499,7 +504,7 @@ export async function dispatchCronDelivery(
           return { ...p, text };
         })
         .filter((p) => hasReplyPayloadContent(p, { trimText: true }));
-      if (payloadsForDelivery.length === 0) {
+      if (payloadsForDelivery.length === 0 || anySilentTokenStripped) {
         return await finishSilentReplyDelivery();
       }
       if (params.isAborted()) {
@@ -723,19 +728,29 @@ export async function dispatchCronDelivery(
       });
     }
     // Strip leading/embedded NO_REPLY tokens before the exact-match check
-    // so glued tokens like "NO_REPLYhello" are cleaned up.  Mirrors the
-    // normalize-reply.ts single-call pattern for behavioral parity.
+    // so glued tokens like "NO_REPLYhello" are cleaned up.  When any
+    // trailing NO_REPLY token was present the agent signalled suppression,
+    // so the entire delivery is silenced — even if filler text remains
+    // after stripping.  This also handles repeated trailing tokens
+    // ("Summary NO_REPLY NO_REPLY") without needing a strip loop.
+    let didStripSilentToken = false;
     const hasLeadingSilentToken = startsWithSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
     if (hasLeadingSilentToken) {
       synthesizedText = stripLeadingSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+      didStripSilentToken = true;
     }
     if (
       hasLeadingSilentToken ||
       synthesizedText.toLowerCase().includes(SILENT_REPLY_TOKEN.toLowerCase())
     ) {
       synthesizedText = stripSilentToken(synthesizedText, SILENT_REPLY_TOKEN);
+      didStripSilentToken = true;
     }
-    if (!synthesizedText.trim() || isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN)) {
+    if (
+      !synthesizedText.trim() ||
+      isSilentReplyText(synthesizedText, SILENT_REPLY_TOKEN) ||
+      didStripSilentToken
+    ) {
       return await finishSilentReplyDelivery();
     }
     // Keep outputText in sync with the stripped synthesizedText so the
