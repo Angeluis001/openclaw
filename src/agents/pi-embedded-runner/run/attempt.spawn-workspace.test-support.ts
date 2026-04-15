@@ -45,6 +45,7 @@ type SessionManagerMocks = {
 type AttemptSpawnWorkspaceHoisted = {
   spawnSubagentDirectMock: UnknownMock;
   createAgentSessionMock: UnknownMock;
+  mapThinkingLevelMock: Mock<(level?: string) => string>;
   sessionManagerOpenMock: UnknownMock;
   resolveSandboxContextMock: UnknownMock;
   ensureGlobalUndiciEnvProxyDispatcherMock: UnknownMock;
@@ -71,6 +72,7 @@ type AttemptSpawnWorkspaceHoisted = {
 const hoisted = vi.hoisted((): AttemptSpawnWorkspaceHoisted => {
   const spawnSubagentDirectMock = vi.fn();
   const createAgentSessionMock = vi.fn();
+  const mapThinkingLevelMock = vi.fn<(level?: string) => string>((level) => level ?? "off");
   const sessionManagerOpenMock = vi.fn();
   const resolveSandboxContextMock = vi.fn();
   const ensureGlobalUndiciEnvProxyDispatcherMock = vi.fn();
@@ -137,6 +139,7 @@ const hoisted = vi.hoisted((): AttemptSpawnWorkspaceHoisted => {
   return {
     spawnSubagentDirectMock,
     createAgentSessionMock,
+    mapThinkingLevelMock,
     sessionManagerOpenMock,
     resolveSandboxContextMock,
     ensureGlobalUndiciEnvProxyDispatcherMock,
@@ -572,7 +575,7 @@ vi.mock("../tool-split.js", () => ({
 
 vi.mock("../utils.js", () => ({
   describeUnknownError: (error: unknown) => formatErrorMessage(error),
-  mapThinkingLevel: () => undefined,
+  mapThinkingLevel: (level?: string) => hoisted.mapThinkingLevelMock(level),
 }));
 
 vi.mock("./compaction-retry-aggregate-timeout.js", () => ({
@@ -689,6 +692,7 @@ export function resetEmbeddedAttemptHarness(
     });
   }
   hoisted.createAgentSessionMock.mockReset();
+  hoisted.mapThinkingLevelMock.mockReset().mockImplementation((level?: string) => level ?? "off");
   hoisted.sessionManagerOpenMock.mockReset().mockReturnValue(hoisted.sessionManager);
   hoisted.resolveSandboxContextMock.mockReset();
   hoisted.ensureGlobalUndiciEnvProxyDispatcherMock.mockReset();
