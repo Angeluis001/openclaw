@@ -203,10 +203,7 @@ describe("loadWebMedia", () => {
 
   it("allows host-read CSV files", async () => {
     const csvFile = path.join(fixtureRoot, "data.csv");
-    await fs.writeFile(csvFile, "name,value
-foo,1
-bar,2
-", "utf8");
+    await fs.writeFile(csvFile, "name,value\nfoo,1\nbar,2\n", "utf8");
     const result = await loadWebMedia(csvFile, {
       maxBytes: 1024 * 1024,
       localRoots: "any",
@@ -219,10 +216,7 @@ bar,2
 
   it("allows host-read Markdown files", async () => {
     const mdFile = path.join(fixtureRoot, "notes.md");
-    await fs.writeFile(mdFile, "# Title
-
-Some **bold** text.
-", "utf8");
+    await fs.writeFile(mdFile, "# Title\n\nSome **bold** text.\n", "utf8");
     const result = await loadWebMedia(mdFile, {
       maxBytes: 1024 * 1024,
       localRoots: "any",
@@ -279,9 +273,7 @@ Some **bold** text.
     "rejects %s files with a text prefix and binary tail after the old sample window",
     async ({ fileName }) => {
       const fakeTextFile = path.join(fixtureRoot, fileName);
-      const textPrefix = Buffer.from(`name,value
-${"row,1
-".repeat(1400)}`, "utf8");
+      const textPrefix = Buffer.from(`name,value\n${"row,1\n".repeat(1400)}`, "utf8");
       expect(textPrefix.length).toBeGreaterThan(8192);
       const binaryTail = Buffer.from([0x00, 0xff, 0x10, 0x80]);
       await fs.writeFile(fakeTextFile, Buffer.concat([textPrefix, binaryTail]));
@@ -303,17 +295,13 @@ ${"row,1
       label: "CSV",
       fileName: "punctuation.csv",
       contentType: "text/csv",
-      body: ",,,,,,,,,,
-",
+      body: ",,,,,,,,,,\n",
     },
     {
       label: "Markdown",
       fileName: "punctuation.md",
       contentType: "text/markdown",
-      body: "---
-***
-> > >
-",
+      body: "---\n***\n> > >\n",
     },
   ])(
     "loads valid punctuation-heavy %s files when host-read capability is enabled",
@@ -336,16 +324,13 @@ ${"row,1
       label: "CSV",
       fileName: "legacy.csv",
       contentType: "text/csv",
-      body: Buffer.from("café,niño
-", "latin1"),
+      body: Buffer.from("café,niño\n", "latin1"),
     },
     {
       label: "Markdown",
       fileName: "legacy.md",
       contentType: "text/markdown",
-      body: Buffer.from("Résumé
-niño
-", "latin1"),
+      body: Buffer.from("Résumé\nniño\n", "latin1"),
     },
   ])(
     "loads valid single-byte encoded %s files when host-read capability is enabled",
