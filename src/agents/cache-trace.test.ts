@@ -240,6 +240,38 @@ describe("createCacheTrace", () => {
     expect(source.sha256).toBe(crypto.createHash("sha256").update("U0VDUkVU").digest("hex"));
   });
 
+  it("does not treat sibling references to the same object as circular", () => {
+    const lines: string[] = [];
+    const trace = createCacheTrace({
+      cfg: {
+        diagnostics: {
+          cacheTrace: {
+            enabled: true,
+          },
+        },
+      },
+      env: {},
+      writer: {
+        filePath: "memory",
+        write: (line) => lines.push(line),
+      },
+    });
+
+    const shared = { value: "shared" };
+    trace?.recordStage("stream:context", {
+      options: {
+        left: shared,
+        right: shared,
+      },
+    });
+
+    const event = JSON.parse(lines[0]?.trim() ?? "{}") as Record<string, unknown>;
+    expect(event.options).toEqual({
+      left: { value: "shared" },
+      right: { value: "shared" },
+    });
+  });
+
   it("handles circular references in messages without stack overflow", () => {
     const lines: string[] = [];
     const trace = createCacheTrace({
