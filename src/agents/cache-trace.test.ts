@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { OpenClawConfig } from "../config/config.js";
 import { resolveUserPath } from "../utils.js";
 import { createCacheTrace } from "./cache-trace.js";
+import { redactImageDataForDiagnostics } from "./payload-redaction.js";
 
 describe("createCacheTrace", () => {
   it("returns null when diagnostics cache tracing is disabled", () => {
@@ -270,6 +271,22 @@ describe("createCacheTrace", () => {
       left: { value: "shared" },
       right: { value: "shared" },
     });
+  });
+
+  it("preserves shared sanitized subtree identity for repeated references", () => {
+    const payload = { value: "leaf" };
+    const shared = { child: payload };
+    const sanitized = redactImageDataForDiagnostics({
+      left: shared,
+      right: shared,
+    }) as {
+      left?: { child?: unknown };
+      right?: { child?: unknown };
+    };
+
+    expect(sanitized.left).toEqual({ child: { value: "leaf" } });
+    expect(sanitized.right).toEqual({ child: { value: "leaf" } });
+    expect(sanitized.left).toBe(sanitized.right);
   });
 
   it("handles circular references in messages without stack overflow", () => {

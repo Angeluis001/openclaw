@@ -62,6 +62,7 @@ function visitDiagnosticPayload(
   opts?: { omitField?: (key: string) => boolean },
 ): unknown {
   const activePath = new WeakSet<object>();
+  const memo = new WeakMap<object, unknown>();
 
   const visit = (input: unknown): unknown => {
     if (Array.isArray(input)) {
@@ -72,6 +73,10 @@ function visitDiagnosticPayload(
     }
     if (activePath.has(input)) {
       return "[Circular]";
+    }
+    const cached = memo.get(input);
+    if (cached !== undefined) {
+      return cached;
     }
     activePath.add(input);
 
@@ -90,6 +95,7 @@ function visitDiagnosticPayload(
       out.sha256 = digestBase64Payload(record.data);
     }
     activePath.delete(input);
+    memo.set(input, out);
     return out;
   };
 
