@@ -7,7 +7,6 @@ import {
 import { requireApiKey, resolveApiKeyForProvider } from "../agents/model-auth.js";
 import {
   mergeModelProviderRequestOverrides,
-  mergeProviderRequestOverrides,
   sanitizeConfiguredModelProviderRequest,
   sanitizeConfiguredProviderRequest,
 } from "../agents/provider-request-config.js";
@@ -433,10 +432,8 @@ async function resolveProviderExecutionContext(params: {
   const headers = Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined;
   const request = mergeModelProviderRequestOverrides(
     sanitizeConfiguredModelProviderRequest(providerConfig?.request),
-    mergeProviderRequestOverrides(
-      sanitizeConfiguredProviderRequest(params.config?.request),
-      sanitizeConfiguredProviderRequest(params.entry.request),
-    ),
+    sanitizeConfiguredProviderRequest(params.config?.request),
+    sanitizeConfiguredProviderRequest(params.entry.request),
   );
   return { apiKeys, baseUrl, headers, request };
 }
