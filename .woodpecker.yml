@@ -18,8 +18,8 @@ steps:
       - docker run --privileged --rm tonistiigi/binfmt --install arm64
       - docker buildx inspect cross-builder >/dev/null 2>&1 || docker buildx create --name cross-builder --use
       - docker buildx use cross-builder
-      - docker buildx build --platform linux/arm64 --output type=docker,name=openclaw-gateway:deploy,dest=/tmp/openclaw-gateway.tar .
-      - ls -lh /tmp/openclaw-gateway.tar
+      - docker buildx build --platform linux/arm64 --output type=docker,name=openclaw-gateway:deploy,dest=./openclaw-gateway.tar .
+      - ls -lh ./openclaw-gateway.tar
     when:
       - branch: main
         event: push
@@ -37,8 +37,8 @@ steps:
       - echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519
       - chmod 600 ~/.ssh/id_ed25519
       - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-      - scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no /tmp/openclaw-gateway.tar "ubuntu@$DEPLOY_HOST:/tmp/openclaw-gateway.tar"
-      - ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "ubuntu@$DEPLOY_HOST" 'docker load < /tmp/openclaw-gateway.tar && rm /tmp/openclaw-gateway.tar && docker image prune -f >/dev/null 2>&1 && docker images openclaw-gateway'
+      - scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no ./openclaw-gateway.tar "ubuntu@$DEPLOY_HOST:./openclaw-gateway.tar"
+      - ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "ubuntu@$DEPLOY_HOST" 'docker load < ./openclaw-gateway.tar && rm ./openclaw-gateway.tar && docker image prune -f >/dev/null 2>&1 && docker images openclaw-gateway'
     when:
       - branch: main
         event: push
