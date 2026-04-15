@@ -153,7 +153,7 @@ export async function updateSessionStoreAfterAgentRun(params: {
     next.outputTokens = output ?? (useFallback ? entry.outputTokens : undefined);
 
     const hasFreshContextSnapshot =
-      lastCallUsage !== undefined || (typeof promptTokens === "number" && promptTokens >= 0);
+      hasNonzeroUsage(lastCallUsage) || (typeof promptTokens === "number" && promptTokens >= 0);
 
     if (
       typeof totalTokens === "number" &&
