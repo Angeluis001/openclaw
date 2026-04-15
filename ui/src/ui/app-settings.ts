@@ -8,7 +8,7 @@ import {
 } from "./app-polling.ts";
 import { scheduleChatScroll, scheduleLogsScroll } from "./app-scroll.ts";
 import type { OpenClawApp } from "./app.ts";
-import { resolveChatAutostartPrompt } from "./chat-autostart.ts";
+import { resolveChatAutostartRequest, type ChatAutostartRequest } from "./chat-autostart.ts";
 import { loadAgentFiles } from "./controllers/agent-files.ts";
 import { loadAgentIdentities, loadAgentIdentity } from "./controllers/agent-identity.ts";
 import { loadAgentSkills } from "./controllers/agent-skills.ts";
@@ -70,10 +70,8 @@ type SettingsHost = {
   dreamDiaryError: string | null;
   dreamDiaryPath: string | null;
   dreamDiaryContent: string | null;
-  pendingChatAutostartPrompt?: string | null;
-  pendingChatAutostartPromptSessionKey?: string | null;
-  chatAutostartPrompt?: string | null;
-  chatAutostartPromptSessionKey?: string | null;
+  pendingChatAutostart?: ChatAutostartRequest | null;
+  chatAutostart?: ChatAutostartRequest | null;
 };
 
 export function applySettings(host: SettingsHost, next: UiSettings) {
@@ -114,19 +112,14 @@ export function setLastActiveSessionKey(host: SettingsHost, next: string) {
  */
 export function promoteStagedAutostartPrompt<
   T extends {
-    pendingChatAutostartPrompt: string | null;
-    pendingChatAutostartPromptSessionKey: string | null;
-    chatAutostartPrompt: string | null;
-    chatAutostartPromptSessionKey: string | null;
+    pendingChatAutostart: ChatAutostartRequest | null;
+    chatAutostart: ChatAutostartRequest | null;
   },
 >(target: T): void {
-  const nextPrompt = normalizeOptionalString(target.pendingChatAutostartPrompt);
-  const nextSessionKey = target.pendingChatAutostartPromptSessionKey;
-  target.pendingChatAutostartPrompt = null;
-  target.pendingChatAutostartPromptSessionKey = null;
-  if (nextPrompt) {
-    target.chatAutostartPrompt = nextPrompt;
-    target.chatAutostartPromptSessionKey = nextSessionKey;
+  const nextRequest = target.pendingChatAutostart;
+  target.pendingChatAutostart = null;
+  if (nextRequest) {
+    target.chatAutostart = nextRequest;
   }
 }
 
@@ -213,16 +206,13 @@ export function applySettingsFromUrl(host: SettingsHost) {
         host.pendingGatewayToken = null;
       }
       if (autostartRaw == null) {
-        host.chatAutostartPrompt = null;
-        host.chatAutostartPromptSessionKey = null;
-        host.pendingChatAutostartPrompt = null;
-        host.pendingChatAutostartPromptSessionKey = null;
+        host.chatAutostart = null;
+        host.pendingChatAutostart = null;
       }
     } else {
       host.pendingGatewayUrl = null;
       host.pendingGatewayToken = null;
-      host.pendingChatAutostartPrompt = null;
-      host.pendingChatAutostartPromptSessionKey = null;
+      host.pendingChatAutostart = null;
     }
     params.delete("gatewayUrl");
     hashParams.delete("gatewayUrl");
@@ -230,29 +220,18 @@ export function applySettingsFromUrl(host: SettingsHost) {
   }
 
   if (autostartRaw != null) {
-    const prompt = resolveChatAutostartPrompt(autostartRaw);
-    if (prompt) {
+    const nextAutostart = resolveChatAutostartRequest(autostartRaw, host.sessionKey);
+    if (nextAutostart) {
       if (gatewayUrlChanged) {
-        host.chatAutostartPrompt = null;
-        host.chatAutostartPromptSessionKey = null;
-        host.pendingChatAutostartPrompt = prompt;
-        // Capture the session that was active when the deep link arrived so the
-        // promoted prompt binds to the link's target session, not whatever session
-        // the user happens to be on when they confirm the gateway switch.
-        host.pendingChatAutostartPromptSessionKey = host.sessionKey || null;
+        host.chatAutostart = null;
+        host.pendingChatAutostart = nextAutostart;
       } else {
-        host.chatAutostartPrompt = prompt;
-        // Remember the session that was active when this deep link arrived so a
-        // failed or deferred autostart cannot drift into a different session.
-        host.chatAutostartPromptSessionKey = host.sessionKey || null;
-        host.pendingChatAutostartPrompt = null;
-        host.pendingChatAutostartPromptSessionKey = null;
+        host.chatAutostart = nextAutostart;
+        host.pendingChatAutostart = null;
       }
     } else {
-      host.chatAutostartPrompt = null;
-      host.chatAutostartPromptSessionKey = null;
-      host.pendingChatAutostartPrompt = null;
-      host.pendingChatAutostartPromptSessionKey = null;
+      host.chatAutostart = null;
+      host.pendingChatAutostart = null;
     }
     params.delete("autostart");
     hashParams.delete("autostart");

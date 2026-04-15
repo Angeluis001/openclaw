@@ -567,9 +567,27 @@ describe("gateway server chat", () => {
 
   test("chat.send can hide the triggering user turn from chat history", async () => {
     await withMainSessionStore(async () => {
-      mockGetReplyFromConfigOnce(async () => ({
-        text: "Hello, I am ready to help.",
-      }));
+      dispatchInboundMessageMock.mockImplementationOnce(async (...args: unknown[]) => {
+        const [params] = args as [
+          {
+            dispatcher: {
+              sendFinalReply: (payload: { text: string }) => boolean;
+              markComplete: () => void;
+              waitForIdle: () => Promise<void>;
+              getQueuedCounts: () => { final: number; block: number; tool: number };
+            };
+          },
+        ];
+        params.dispatcher.sendFinalReply({
+          text: "Hello, I am ready to help.",
+        });
+        params.dispatcher.markComplete();
+        await params.dispatcher.waitForIdle();
+        return {
+          queuedFinal: true,
+          counts: params.dispatcher.getQueuedCounts(),
+        };
+      });
 
       const res = await rpcReq(ws, "chat.send", {
         sessionKey: "main",
@@ -580,6 +598,9 @@ describe("gateway server chat", () => {
 
       expect(res.ok).toBe(true);
       await waitForAgentRunOk("idem-hidden-user-turn-1", CHAT_RESPONSE_TIMEOUT_MS);
+      await vi.waitFor(() => {
+        expect(dispatchInboundMessageMock).toHaveBeenCalled();
+      });
 
       const historyRes = await rpcReq<{ messages?: unknown[] }>(ws, "chat.history", {
         sessionKey: "main",

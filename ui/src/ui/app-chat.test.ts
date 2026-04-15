@@ -2,7 +2,11 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatHost } from "./app-chat.ts";
-import { CHAT_AUTOSTART_BOOTSTRAP_PROMPT } from "./chat-autostart.ts";
+import {
+  CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+  createChatAutostartRequest,
+  type ChatAutostartRequest,
+} from "./chat-autostart.ts";
 
 const { setLastActiveSessionKeyMock } = vi.hoisted(() => ({
   setLastActiveSessionKeyMock: vi.fn(),
@@ -52,6 +56,7 @@ function makeHost(overrides?: Partial<ChatHost>): ChatHost {
     chatModelOverrides: {},
     chatModelsLoading: false,
     chatModelCatalog: [],
+    chatAutostart: null,
     refreshSessionsAfterChat: new Set<string>(),
     updateComplete: Promise.resolve(),
     ...overrides,
@@ -66,6 +71,17 @@ function createDeferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+function makeAutostartRequest(overrides: Partial<ChatAutostartRequest> = {}): ChatAutostartRequest {
+  const request = createChatAutostartRequest(CHAT_AUTOSTART_BOOTSTRAP_PROMPT, "main");
+  if (!request) {
+    throw new Error("expected test autostart request");
+  }
+  return {
+    ...request,
+    ...overrides,
+  };
 }
 
 describe("refreshChatAvatar", () => {
@@ -322,7 +338,7 @@ describe("handleSendChat", () => {
     const host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "main",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      chatAutostart: makeAutostartRequest(),
     });
 
     await refreshChat(host, { scheduleScroll: false });
@@ -336,7 +352,7 @@ describe("handleSendChat", () => {
       attachments: undefined,
     });
     expect(host.chatMessages).toEqual([]);
-    expect(host.chatAutostartPrompt).toBeNull();
+    expect(host.chatAutostart).toBeNull();
   });
 
   it("skips autostart when chat history failed to load", async () => {
@@ -371,13 +387,16 @@ describe("handleSendChat", () => {
     const host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "main",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      chatAutostart: makeAutostartRequest(),
     });
 
     await refreshChat(host, { scheduleScroll: false });
 
     expect(request).not.toHaveBeenCalledWith("chat.send", expect.anything());
-    expect(host.chatAutostartPrompt).toBe(CHAT_AUTOSTART_BOOTSTRAP_PROMPT);
+    expect(host.chatAutostart).toMatchObject({
+      prompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      sessionKey: "main",
+    });
   });
 
   it("preserves autostart when the hidden send fails", async () => {
@@ -412,7 +431,7 @@ describe("handleSendChat", () => {
     const host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "main",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      chatAutostart: makeAutostartRequest(),
     });
 
     await refreshChat(host, { scheduleScroll: false });
@@ -425,7 +444,10 @@ describe("handleSendChat", () => {
       idempotencyKey: expect.any(String),
       attachments: undefined,
     });
-    expect(host.chatAutostartPrompt).toBe(CHAT_AUTOSTART_BOOTSTRAP_PROMPT);
+    expect(host.chatAutostart).toMatchObject({
+      prompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      sessionKey: "main",
+    });
     expect(host.chatMessages).toEqual([]);
   });
 
@@ -468,7 +490,7 @@ describe("handleSendChat", () => {
     host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "main",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      chatAutostart: makeAutostartRequest(),
     });
 
     const refreshPromise = refreshChat(host, { scheduleScroll: false });
@@ -484,7 +506,10 @@ describe("handleSendChat", () => {
 
     expect(request).not.toHaveBeenCalledWith("chat.send", expect.anything());
     expect(host.sessionKey).toBe("secondary");
-    expect(host.chatAutostartPrompt).toBe(CHAT_AUTOSTART_BOOTSTRAP_PROMPT);
+    expect(host.chatAutostart).toMatchObject({
+      prompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      sessionKey: "main",
+    });
   });
 
   it("skips autostart when the bound session differs from the current session", async () => {
@@ -519,8 +544,7 @@ describe("handleSendChat", () => {
     const host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "secondary",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
-      chatAutostartPromptSessionKey: "main",
+      chatAutostart: makeAutostartRequest({ sessionKey: "main" }),
     });
 
     await refreshChat(host, { scheduleScroll: false });
@@ -528,8 +552,10 @@ describe("handleSendChat", () => {
     expect(request).not.toHaveBeenCalledWith("chat.send", expect.anything());
     // Prompt and session binding are preserved so returning to the target
     // session still runs the one-shot autostart.
-    expect(host.chatAutostartPrompt).toBe(CHAT_AUTOSTART_BOOTSTRAP_PROMPT);
-    expect(host.chatAutostartPromptSessionKey).toBe("main");
+    expect(host.chatAutostart).toMatchObject({
+      prompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      sessionKey: "main",
+    });
   });
 
   it("keeps session binding when the hidden send fails so a retry stays in the target session", async () => {
@@ -564,14 +590,15 @@ describe("handleSendChat", () => {
     const host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "main",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
-      chatAutostartPromptSessionKey: "main",
+      chatAutostart: makeAutostartRequest({ sessionKey: "main" }),
     });
 
     await refreshChat(host, { scheduleScroll: false });
 
-    expect(host.chatAutostartPrompt).toBe(CHAT_AUTOSTART_BOOTSTRAP_PROMPT);
-    expect(host.chatAutostartPromptSessionKey).toBe("main");
+    expect(host.chatAutostart).toMatchObject({
+      prompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
+      sessionKey: "main",
+    });
   });
 
   it("clears session binding after a successful hidden send", async () => {
@@ -606,14 +633,73 @@ describe("handleSendChat", () => {
     const host = makeHost({
       client: { request } as unknown as ChatHost["client"],
       sessionKey: "main",
-      chatAutostartPrompt: CHAT_AUTOSTART_BOOTSTRAP_PROMPT,
-      chatAutostartPromptSessionKey: "main",
+      chatAutostart: makeAutostartRequest({ sessionKey: "main" }),
     });
 
     await refreshChat(host, { scheduleScroll: false });
 
-    expect(host.chatAutostartPrompt).toBeNull();
-    expect(host.chatAutostartPromptSessionKey).toBeNull();
+    expect(host.chatAutostart).toBeNull();
+  });
+
+  it("reuses the same idempotency key when a hidden autostart retries", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({}),
+      }) as unknown as typeof fetch,
+    );
+    const autostart = makeAutostartRequest({
+      idempotencyKey: "hidden-autostart-id",
+      sessionKey: "main",
+    });
+    let sendAttempts = 0;
+    const request = vi.fn(async (method: string) => {
+      if (method === "chat.history") {
+        return { messages: [], thinkingLevel: null };
+      }
+      if (method === "sessions.list") {
+        return {
+          ts: 0,
+          path: "",
+          count: 0,
+          defaults: {},
+          sessions: [],
+        };
+      }
+      if (method === "models.list") {
+        return { models: [] };
+      }
+      if (method === "chat.send") {
+        sendAttempts += 1;
+        if (sendAttempts === 1) {
+          throw new Error("socket dropped after dispatch");
+        }
+        return { ok: true };
+      }
+      throw new Error(`Unexpected request: ${method}`);
+    });
+    const host = makeHost({
+      client: { request } as unknown as ChatHost["client"],
+      sessionKey: "main",
+      chatAutostart: autostart,
+    });
+
+    await refreshChat(host, { scheduleScroll: false });
+    await refreshChat(host, { scheduleScroll: false });
+
+    const chatSendCalls = request.mock.calls.filter(
+      (args): args is [string, Record<string, unknown>] =>
+        args[0] === "chat.send" && !!args[1] && typeof args[1] === "object",
+    );
+    expect(chatSendCalls).toHaveLength(2);
+    expect(chatSendCalls[0]?.[1]).toMatchObject({
+      idempotencyKey: "hidden-autostart-id",
+    });
+    expect(chatSendCalls[1]?.[1]).toMatchObject({
+      idempotencyKey: "hidden-autostart-id",
+    });
+    expect(host.chatAutostart).toBeNull();
   });
 });
 

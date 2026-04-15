@@ -2,6 +2,7 @@ import { scheduleChatScroll, resetChatScroll } from "./app-scroll.ts";
 import { setLastActiveSessionKey } from "./app-settings.ts";
 import { resetToolStream } from "./app-tool-stream.ts";
 import type { OpenClawApp } from "./app.ts";
+import type { ChatAutostartRequest } from "./chat-autostart.ts";
 import { executeSlashCommand } from "./chat/slash-command-executor.ts";
 import { parseSlashCommand } from "./chat/slash-commands.ts";
 import { abortChatRun, loadChatHistory, sendChatMessage } from "./controllers/chat.ts";
@@ -35,8 +36,7 @@ export type ChatHost = {
   chatModelsLoading: boolean;
   chatModelCatalog: ModelCatalogEntry[];
   sessionsResult?: SessionsListResult | null;
-  chatAutostartPrompt?: string | null;
-  chatAutostartPromptSessionKey?: string | null;
+  chatAutostart?: ChatAutostartRequest | null;
   updateComplete?: Promise<unknown>;
   refreshSessionsAfterChat: Set<string>;
   /** Callback for slash-command side effects that need app-level access. */
@@ -140,6 +140,7 @@ async function sendChatMessageNow(
     restoreAttachments?: boolean;
     refreshSessions?: boolean;
     hideUserMessage?: boolean;
+    idempotencyKey?: string;
     localEcho?: boolean;
   },
 ) {
@@ -149,6 +150,7 @@ async function sendChatMessageNow(
   const runId = await sendChatMessage(host as unknown as OpenClawApp, message, {
     attachments: opts?.attachments,
     hideUserMessage: opts?.hideUserMessage,
+    idempotencyKey: opts?.idempotencyKey,
     localEcho: opts?.localEcho,
   });
   const ok = Boolean(runId);
@@ -189,13 +191,13 @@ async function maybeAutostartChat(
   if (expectedSessionKey && host.sessionKey !== expectedSessionKey) {
     return;
   }
-  const prompt = host.chatAutostartPrompt?.trim();
-  if (!prompt) {
+  const request = host.chatAutostart;
+  if (!request) {
     return;
   }
   // Preserve the originating session so a one-shot prompt cannot drift into a
   // different session after a failed send or navigation away and back.
-  const targetSessionKey = host.chatAutostartPromptSessionKey ?? null;
+  const targetSessionKey = request.sessionKey ?? null;
   if (targetSessionKey && targetSessionKey !== host.sessionKey) {
     return;
   }
@@ -206,23 +208,22 @@ async function maybeAutostartChat(
     return;
   }
   if (host.chatMessages.length > 0 || typeof host.chatStream === "string") {
-    host.chatAutostartPrompt = null;
-    host.chatAutostartPromptSessionKey = null;
+    host.chatAutostart = null;
     return;
   }
 
-  host.chatAutostartPrompt = null;
-  const ok = await sendChatMessageNow(host, prompt, {
+  host.chatAutostart = null;
+  const ok = await sendChatMessageNow(host, request.prompt, {
     hideUserMessage: true,
+    idempotencyKey: request.idempotencyKey,
     localEcho: false,
   });
   if (!ok) {
-    // Restore the prompt; the session key is intentionally preserved so the
-    // next refresh cycle still validates the retry against the target session.
-    host.chatAutostartPrompt = prompt;
+    // Restore the original request so retries stay bound to the same session
+    // and reuse the same idempotency key.
+    host.chatAutostart = request;
     return;
   }
-  host.chatAutostartPromptSessionKey = null;
 }
 
 async function flushChatQueue(host: ChatHost) {

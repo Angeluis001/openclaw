@@ -635,6 +635,30 @@ describe("sendChatMessage", () => {
     expect(state.chatMessages).toEqual([]);
   });
 
+  it("reuses a caller-provided idempotency key when retrying hidden sends", async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true });
+    const state = createState({
+      connected: true,
+      client: { request } as unknown as ChatState["client"],
+    });
+
+    const result = await sendChatMessage(state, "Please introduce yourself.", {
+      hideUserMessage: true,
+      idempotencyKey: "hidden-autostart-id",
+      localEcho: false,
+    });
+
+    expect(result).toBe("hidden-autostart-id");
+    expect(request).toHaveBeenCalledWith("chat.send", {
+      sessionKey: "main",
+      message: "Please introduce yourself.",
+      deliver: false,
+      hideUserMessage: true,
+      idempotencyKey: "hidden-autostart-id",
+      attachments: undefined,
+    });
+  });
+
   it("does not inject an orphaned assistant error for hidden prompt failures", async () => {
     const request = vi.fn().mockRejectedValue(new Error("network failed"));
     const state = createState({

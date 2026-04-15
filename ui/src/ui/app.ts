@@ -54,6 +54,7 @@ import {
 } from "./app-tool-stream.ts";
 import type { AppViewState } from "./app-view-state.ts";
 import { normalizeAssistantIdentity } from "./assistant-identity.ts";
+import type { ChatAutostartRequest } from "./chat-autostart.ts";
 import { exportChatMarkdown } from "./chat/export.ts";
 import {
   loadToolsEffective as loadToolsEffectiveInternal,
@@ -179,8 +180,7 @@ export class OpenClawApp extends LitElement {
   @state() chatAttachments: ChatAttachment[] = [];
   @state() chatManualRefreshInFlight = false;
   @state() navDrawerOpen = false;
-  chatAutostartPrompt: string | null = null;
-  chatAutostartPromptSessionKey: string | null = null;
+  chatAutostart: ChatAutostartRequest | null = null;
 
   onSlashAction?: (action: string) => void;
 
@@ -208,8 +208,7 @@ export class OpenClawApp extends LitElement {
   @state() execApprovalError: string | null = null;
   @state() pendingGatewayUrl: string | null = null;
   pendingGatewayToken: string | null = null;
-  pendingChatAutostartPrompt: string | null = null;
-  pendingChatAutostartPromptSessionKey: string | null = null;
+  pendingChatAutostart: ChatAutostartRequest | null = null;
 
   @state() configLoading = false;
   @state() configRaw = "{\n}\n";
@@ -759,8 +758,7 @@ export class OpenClawApp extends LitElement {
   handleGatewayUrlCancel() {
     this.pendingGatewayUrl = null;
     this.pendingGatewayToken = null;
-    this.pendingChatAutostartPrompt = null;
-    this.pendingChatAutostartPromptSessionKey = null;
+    this.pendingChatAutostart = null;
   }
 
   // Sidebar handlers for tool output viewing

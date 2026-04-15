@@ -80,6 +80,7 @@ export type ChatEventPayload = {
 type SendChatMessageOptions = {
   attachments?: ChatAttachment[];
   hideUserMessage?: boolean;
+  idempotencyKey?: string;
   localEcho?: boolean;
 };
 
@@ -245,7 +246,7 @@ export async function sendChatMessage(
 
   state.chatSending = true;
   state.lastError = null;
-  const runId = generateUUID();
+  const runId = options?.idempotencyKey ?? generateUUID();
   state.chatRunId = runId;
   state.chatStream = "";
   state.chatStreamStartedAt = now;
