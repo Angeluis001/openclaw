@@ -83,15 +83,16 @@ export function matchesNoProxy(targetUrl: string, env: NodeJS.ProcessEnv = proce
   if (!raw) {
     return false;
   }
-  if (raw === "*") {
-    return true;
-  }
 
   let parsed: URL;
   try {
     parsed = new URL(targetUrl);
   } catch {
     return false;
+  }
+
+  if (raw === "*") {
+    return true;
   }
 
   const targetHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
@@ -137,13 +138,14 @@ export function matchesNoProxy(targetUrl: string, env: NodeJS.ProcessEnv = proce
     }
 
     if (entryPort && entryPort !== targetPort) {
+      continue;
     }
 
     // Mirror undici: strip optional leading `*` followed by `.` so both
-    // Mirror undici: strip optional leading `*` followed by `.` so both
     // `.example.com` and `*.example.com` normalize to `example.com`. That also
     // means apex hosts still match those entries after normalization.
-    if (!normalizedEntry) {
+    const normalizedEntry = entryHost.replace(/^\*\./, "").replace(/^\./, "");
+    if (!normalizedEntry || normalizedEntry === "*") {
       continue;
     }
 
