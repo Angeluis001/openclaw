@@ -1595,7 +1595,7 @@ export async function runEmbeddedPiAgent(
             model: sessionLastAssistant?.model ?? model.id,
             usage: usageMeta.usage,
             lastCallUsage: usageMeta.lastCallUsage,
-            promptTokens: derivePromptTokens(attempt.attemptUsage) ?? usageMeta.promptTokens,
+            promptTokens: usageMeta.promptTokens ?? derivePromptTokens(attempt.attemptUsage),
             compactionCount: autoCompactionCount > 0 ? autoCompactionCount : undefined,
           };
           const finalAssistantVisibleText = resolveFinalAssistantVisibleText(sessionLastAssistant);

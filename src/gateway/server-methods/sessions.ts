@@ -1576,9 +1576,11 @@ export const sessionsHandlers: GatewayRequestHandlers = {
           ) {
             entryToUpdate.totalTokens = result.result.tokensAfter;
             entryToUpdate.totalTokensFresh = true;
+            entryToUpdate.totalTokensEstimate = result.result.tokensAfter;
           } else {
             delete entryToUpdate.totalTokens;
             delete entryToUpdate.totalTokensFresh;
+            delete entryToUpdate.totalTokensEstimate;
           }
         });
       }
