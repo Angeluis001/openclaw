@@ -12,6 +12,7 @@ Docs: https://docs.openclaw.ai
 - Control UI/Overview: add a Model Auth status card showing OAuth token health and provider rate-limit pressure at a glance, with attention callouts when OAuth tokens are expiring or expired. Backed by a new `models.authStatus` gateway method that strips credentials and caches for 60s. (#66211) Thanks @omarshahine.
 - Packaging/plugins: localize bundled plugin runtime deps to their owning extensions, trim the published docs payload, and tighten install/package-manager guardrails so published builds stay leaner and core stops carrying extension-owned runtime baggage. Thanks @vincentkoc.
 - GitHub Copilot/memory search: add a GitHub Copilot embedding provider for memory search, and expose a dedicated Copilot embedding host helper so plugins can reuse the transport while honoring remote overrides, token refresh, and safer payload validation. (#61718) Thanks @feiskyer and @vincentkoc.
+- Microsoft Teams: add `graphTenantId` config field (and `MSTEAMS_GRAPH_TENANT_ID` env var) to support deployments where the bot app is registered in one Azure tenant but Teams data lives in a separate Microsoft 365 tenant — the bot now acquires Bot Framework reply tokens and Graph API tokens from their respective tenants independently, enabling thread context fetching in cross-tenant setups.
 
 ### Fixes
 
