@@ -623,7 +623,7 @@ async function finalizeCronRun(params: {
     };
 
     const hasFreshContextSnapshot =
-      lastCallUsage !== undefined || (typeof promptTokens === "number" && promptTokens >= 0);
+      hasNonzeroUsage(lastCallUsage) || (typeof promptTokens === "number" && promptTokens >= 0);
 
     if (
       typeof totalTokens === "number" &&

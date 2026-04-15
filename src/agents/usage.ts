@@ -218,7 +218,8 @@ export function deriveSessionTotalTokens(params: {
 
   const usage = params.usage;
   if (!usage && !hasPromptOverride) {
-    return params.isExplicitSnapshot ? 0 : undefined;
+    // No data at all.
+    return undefined;
   }
 
   // NOTE: SessionEntry.totalTokens is used as a prompt/context snapshot.
@@ -238,7 +239,7 @@ export function deriveSessionTotalTokens(params: {
         : undefined));
 
   if (typeof promptTokens !== "number" || !Number.isFinite(promptTokens) || promptTokens < 0) {
-    return params.isExplicitSnapshot ? 0 : undefined;
+    return undefined;
   }
 
   // Keep this value unclamped; display layers are responsible for capping

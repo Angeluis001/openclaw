@@ -98,12 +98,13 @@ export async function persistSessionUsageUpdate(params: {
   const label = params.logLabel ? `${params.logLabel} ` : "";
   const cfg = params.cfg ?? loadConfig();
   const hasUsage = hasNonzeroUsage(params.usage);
+  const hasLastCallUsage = hasNonzeroUsage(params.lastCallUsage);
   const hasPromptTokens =
     typeof params.promptTokens === "number" &&
     Number.isFinite(params.promptTokens) &&
     params.promptTokens >= 0;
   const hasFreshContextSnapshot =
-    params.lastCallUsage !== undefined || hasPromptTokens || params.usageIsContextSnapshot === true;
+    hasLastCallUsage || hasPromptTokens || (params.usageIsContextSnapshot === true && hasUsage);
 
   if (hasUsage || hasFreshContextSnapshot) {
     try {

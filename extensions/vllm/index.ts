@@ -87,16 +87,6 @@ export default definePluginEntry({
           methodId: "custom",
         },
       },
-      createStreamFn: ({ config }) => {
-        const providerConfig = config?.models?.providers?.[PROVIDER_ID];
-        const apiKey = providerConfig?.apiKey ?? DEFAULT_API_KEY;
-        return (model, context, options) => {
-          return streamSimple(model, context, {
-            ...options,
-            apiKey: (options?.apiKey ?? apiKey) as unknown as string,
-          });
-        };
-      },
       resolveSyntheticAuth: ({ providerConfig }) => {
         const hasApiConfig =
           Boolean(providerConfig?.api?.trim()) ||

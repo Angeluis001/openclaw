@@ -1143,20 +1143,20 @@ function resolveGatewaySessionTotalTokens(params: {
     return { totalTokens: estimate, fresh: false, usedEstimate: true };
   }
 
-  // 4. Fall back to a zero display estimate.
-  if (estimate === 0) {
-    return { totalTokens: 0, fresh: false, usedEstimate: true };
-  }
-
-  // 5. Fall back to a positive legacy store total.
+  // 4. Fall back to a positive legacy store total.
   if (typeof legacyTotal === "number" && (legacyTotal > 0 || allowZero)) {
     return { totalTokens: legacyTotal, fresh: false, usedEstimate: false };
   }
 
-  // 6. Fall back to any transcript total (even if stale) as a last resort.
+  // 5. Fall back to any transcript total (even if stale) as a last resort.
   // Updated per feedback: "zero-only transcript usage should be ignored in fallbacks".
   if (transcriptTotal !== undefined && (transcriptTotal > 0 || allowZero)) {
     return { totalTokens: transcriptTotal, fresh: false, usedEstimate: false };
+  }
+
+  // 6. Fall back to a zero display estimate.
+  if (estimate === 0) {
+    return { totalTokens: 0, fresh: false, usedEstimate: true };
   }
 
   // 7. Finally, use any legacy store total.
