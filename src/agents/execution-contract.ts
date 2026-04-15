@@ -48,6 +48,13 @@ export function isStrictAgenticSupportedProviderModel(params: {
   modelId?: string | null;
 }): boolean {
   const provider = normalizeLowercaseStringOrEmpty(params.provider ?? "");
+  if (provider === "ollama") {
+    // Local/native Ollama models can produce reasoning-only turns where the
+    // model emits internal thinking without a visible answer yet. Reuse the
+    // same incomplete-turn recovery guards for this provider so those turns
+    // continue instead of surfacing as empty/incomplete responses.
+    return true;
+  }
   if (provider !== "openai" && provider !== "openai-codex" && provider !== "mock-openai") {
     return false;
   }
