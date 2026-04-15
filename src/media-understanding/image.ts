@@ -5,7 +5,6 @@ import {
   getApiKeyForModel,
   requireApiKey,
   resolveApiKeyForProvider,
-  type ResolvedProviderAuth,
 } from "../agents/model-auth.js";
 import { normalizeModelRef } from "../agents/model-selection.js";
 import { ensureOpenClawModelsJson } from "../agents/models-config.js";
@@ -78,33 +77,17 @@ async function resolveImageRuntime(params: {
       ? await modelRegistryWithRequestAuthLookup.getApiKeyAndHeaders(model)
       : null;
 
-  const fallbackAuth = async () =>
-    await getApiKeyForModel({
-      model,
-      cfg: params.cfg,
-      agentDir: params.agentDir,
-      profileId: params.profile,
-      preferredProfile: params.preferredProfile,
-    });
+  const resolvedAuth = await getApiKeyForModel({
+    model,
+    cfg: params.cfg,
+    agentDir: params.agentDir,
+    profileId: params.profile,
+    preferredProfile: params.preferredProfile,
+  });
+  const apiKey = requireApiKey(resolvedAuth, model.provider);
 
-  let auth: ResolvedProviderAuth;
-  let headers: Record<string, string> | undefined;
-  if (requestAuth && requestAuth.ok) {
-    headers = requestAuth.headers;
-    if (requestAuth.apiKey) {
-      auth = {
-        apiKey: requestAuth.apiKey,
-        source: "model-registry",
-        mode: "api-key",
-      };
-    } else {
-      auth = await fallbackAuth();
-    }
-  } else {
-    auth = await fallbackAuth();
-  }
+  const headers = requestAuth?.ok ? requestAuth.headers : undefined;
 
-  const apiKey = requireApiKey(auth, model.provider);
   authStorage.setRuntimeApiKey(model.provider, apiKey);
   return { apiKey, model, headers };
 }
