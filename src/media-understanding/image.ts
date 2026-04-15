@@ -71,6 +71,16 @@ async function resolveImageRuntime(params: {
   if (!model.input?.includes("image")) {
     throw new Error(`Model does not support images: ${params.provider}/${params.model}`);
   }
+  const resolvedAuth = await getApiKeyForModel({
+    model,
+    cfg: params.cfg,
+    agentDir: params.agentDir,
+    profileId: params.profile,
+    preferredProfile: params.preferredProfile,
+  });
+  const apiKey = requireApiKey(resolvedAuth, model.provider);
+  authStorage.setRuntimeApiKey(model.provider, apiKey);
+
   const modelRegistryWithRequestAuthLookup = modelRegistry as ModelRegistryWithRequestAuthLookup;
   let requestAuth: ResolvedRequestAuth | null = null;
   if (typeof modelRegistryWithRequestAuthLookup.getApiKeyAndHeaders === "function") {
@@ -81,19 +91,8 @@ async function resolveImageRuntime(params: {
       requestAuth = null;
     }
   }
-
-  const resolvedAuth = await getApiKeyForModel({
-    model,
-    cfg: params.cfg,
-    agentDir: params.agentDir,
-    profileId: params.profile,
-    preferredProfile: params.preferredProfile,
-  });
-  const apiKey = requireApiKey(resolvedAuth, model.provider);
-
   const headers = requestAuth?.ok ? requestAuth.headers : undefined;
 
-  authStorage.setRuntimeApiKey(model.provider, apiKey);
   return { apiKey, model, headers };
 }
 
