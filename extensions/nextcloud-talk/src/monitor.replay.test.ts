@@ -163,7 +163,9 @@ describe("createNextcloudTalkWebhookServer replay handling", () => {
     );
     const harness = await startWebhookServer({
       path: "/nextcloud-replay-process",
-      processMessage,
+      processMessage: async (message) => {
+        await processMessage(message);
+      },
       onMessage: vi.fn(),
       onError,
     });
@@ -205,7 +207,9 @@ describe("createNextcloudTalkWebhookServer replay handling", () => {
     );
     const harness = await startWebhookServer({
       path: "/nextcloud-replay-post-send",
-      processMessage,
+      processMessage: async (message) => {
+        await processMessage(message);
+      },
       onMessage: vi.fn(),
       onError,
     });
