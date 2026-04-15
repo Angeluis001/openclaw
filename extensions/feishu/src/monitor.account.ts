@@ -546,7 +546,52 @@ function registerEventHandlers(
     },
   });
 
+  // Custom event handlers from configuration.
+  // Plugins can declare additional Feishu event types to listen for via
+  // channels.feishu.customEventHandlers in openclaw.json.  Each entry
+  // specifies an eventType and an optional handler module path that is
+  // dynamically imported.  The module's default or named `handler` export
+  // is called with { event, accountId, cfg, log, error }.
+  const customHandlers: Record<string, (data: unknown) => Promise<void>> = {};
+  const feishuChannelCfg = (cfg as Record<string, unknown>)?.channels as
+    | Record<string, unknown>
+    | undefined;
+  const feishuCfg = (feishuChannelCfg?.feishu ?? {}) as Record<string, unknown>;
+  const customEventConfigs = Array.isArray(feishuCfg.customEventHandlers)
+    ? feishuCfg.customEventHandlers
+    : [];
+  for (const entry of customEventConfigs) {
+    const raw = entry as Record<string, unknown> | null;
+    const eventType = typeof raw?.eventType === "string" ? (raw.eventType as string).trim() : "";
+    const handlerPath = typeof raw?.handler === "string" ? (raw.handler as string).trim() : "";
+    if (!eventType) continue;
+    customHandlers[eventType] = async (data: unknown) => {
+      try {
+        log(`feishu[${accountId}]: custom event ${eventType}`);
+        if (handlerPath) {
+          const mod = await import(handlerPath);
+          const fn =
+            typeof mod.default === "function"
+              ? mod.default
+              : typeof mod.handler === "function"
+                ? mod.handler
+                : null;
+          if (fn) {
+            await fn({ event: data, accountId, cfg, log, error });
+          } else {
+            error(
+              `feishu[${accountId}]: custom handler has no default/handler export: ${handlerPath}`,
+            );
+          }
+        }
+      } catch (err) {
+        error(`feishu[${accountId}]: custom event handler error (${eventType}): ${String(err)}`);
+      }
+    };
+  }
+
   eventDispatcher.register({
+    ...customHandlers,
     "im.message.receive_v1": async (data) => {
       const event = parseFeishuMessageEventPayload(data);
       if (!event) {
