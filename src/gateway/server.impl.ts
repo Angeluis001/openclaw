@@ -25,6 +25,10 @@ import { enqueueSystemEvent } from "../infra/system-events.js";
 import { startDiagnosticHeartbeat, stopDiagnosticHeartbeat } from "../logging/diagnostic.js";
 import { createSubsystemLogger, runtimeForLogger } from "../logging/subsystem.js";
 import { runGlobalGatewayStopSafely } from "../plugins/hook-runner-global.js";
+import {
+  pinActivePluginHttpRouteRegistry,
+  releasePinnedPluginHttpRouteRegistry,
+} from "../plugins/runtime.js";
 import { createPluginRuntime } from "../plugins/runtime/index.js";
 import { getTotalQueueSize } from "../process/command-queue.js";
 import type { RuntimeEnv } from "../runtime.js";
@@ -705,6 +709,10 @@ export async function startGatewayServer(
           logDiagnostics: false,
         }));
         runtimeState.gatewayMethods = listActiveGatewayMethods(baseGatewayMethods);
+        // Deferred full activation replaces the startup registry; refresh the pinned HTTP-route
+        // snapshot so plugin routes registered only after listen resolve at request time.
+        releasePinnedPluginHttpRouteRegistry();
+        pinActivePluginHttpRouteRegistry(pluginRegistry);
       }
     }
 
