@@ -72,10 +72,15 @@ async function resolveImageRuntime(params: {
     throw new Error(`Model does not support images: ${params.provider}/${params.model}`);
   }
   const modelRegistryWithRequestAuthLookup = modelRegistry as ModelRegistryWithRequestAuthLookup;
-  const requestAuth =
-    typeof modelRegistryWithRequestAuthLookup.getApiKeyAndHeaders === "function"
-      ? await modelRegistryWithRequestAuthLookup.getApiKeyAndHeaders(model)
-      : null;
+  let requestAuth: ResolvedRequestAuth | null = null;
+  if (typeof modelRegistryWithRequestAuthLookup.getApiKeyAndHeaders === "function") {
+    try {
+      requestAuth = await modelRegistryWithRequestAuthLookup.getApiKeyAndHeaders(model);
+    } catch {
+      // Keep the legacy auth path available when registry request-auth lookup fails.
+      requestAuth = null;
+    }
+  }
 
   const resolvedAuth = await getApiKeyForModel({
     model,
