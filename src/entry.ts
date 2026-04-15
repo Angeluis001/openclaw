@@ -9,6 +9,7 @@ import { applyCliProfileEnv, parseCliProfileArgs } from "./cli/profile.js";
 import { normalizeWindowsArgv } from "./cli/windows-argv.js";
 import { buildCliRespawnPlan } from "./entry.respawn.js";
 import { isTruthyEnvValue, normalizeEnv } from "./infra/env.js";
+import { exitAfterFlush } from "./infra/exit-after-flush.js";
 import { isMainModule } from "./infra/is-main.js";
 import { ensureOpenClawExecMarkerOnProcess } from "./infra/openclaw-exec-env.js";
 import { installProcessWarningFilter } from "./infra/warning-filter.js";
@@ -203,11 +204,12 @@ function runMainOrRootHelp(argv: string[]): void {
   }
   import("./cli/run-main.js")
     .then(({ runCli }) => runCli(argv))
+    .then(() => exitAfterFlush(Number(process.exitCode) || 0))
     .catch((error) => {
       console.error(
         "[openclaw] Failed to start CLI:",
         error instanceof Error ? (error.stack ?? error.message) : error,
       );
-      process.exitCode = 1;
+      exitAfterFlush(1);
     });
 }
