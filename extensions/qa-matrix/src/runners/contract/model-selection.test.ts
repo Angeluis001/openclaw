@@ -19,7 +19,7 @@ describe("matrix qa model selection", () => {
     });
   });
 
-  it("delegates default model selection through qa-lab runtime defaults", async () => {
+  it("delegates default model selection through qa runtime defaults", async () => {
     const { resolveMatrixQaModels } = await import("./model-selection.js");
 
     expect(resolveMatrixQaModels({ providerMode: "live-openai" })).toEqual({

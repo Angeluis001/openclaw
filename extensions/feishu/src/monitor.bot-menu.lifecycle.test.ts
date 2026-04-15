@@ -208,7 +208,6 @@ describe("Feishu bot-menu lifecycle", () => {
       event,
       dispatchReplyFromConfigMock,
       runtimeErrorMock: lastRuntime?.error as ReturnType<typeof vi.fn>,
-      waitTimeoutMs: 5_000,
     });
 
     expect(sendCardFeishuMock).toHaveBeenCalledTimes(1);

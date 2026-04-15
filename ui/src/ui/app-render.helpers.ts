@@ -117,11 +117,12 @@ export function renderTab(state: AppViewState, tab: Tab, opts?: { collapsed?: bo
         }
         event.preventDefault();
         if (tab === "chat") {
-          if (!state.sessionKey) {
+          const enteringChat = state.tab !== "chat";
+          if (enteringChat || !state.sessionKey) {
             const mainSessionKey = resolveSidebarChatSessionKey(state);
             resetChatStateForSessionSwitch(state, mainSessionKey);
           }
-          if (state.tab !== "chat") {
+          if (enteringChat) {
             void state.loadAssistantIdentity();
           }
         }

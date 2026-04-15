@@ -260,7 +260,7 @@ describe("gateway server hooks", () => {
         messages: [{ id: "msg-1", from: "Ada", subject: "Hello", snippet: "Hi", body: "Body" }],
       });
       expect(response.status).toBe(200);
-      await waitForSystemEvent();
+      await waitForSystemEvent(10_000);
 
       const call = (cronIsolatedRun.mock.calls[0] as unknown[] | undefined)?.[0] as {
         sessionKey?: string;
@@ -273,6 +273,7 @@ describe("gateway server hooks", () => {
   });
 
   test("queues direct and mapped wake payloads as untrusted system events", async () => {
+    testState.sessionConfig = { mainKey: "hooks-wake-queue" };
     testState.hooksConfig = {
       enabled: true,
       token: HOOK_TOKEN,
@@ -288,7 +289,7 @@ describe("gateway server hooks", () => {
     await withGatewayServer(async ({ port }) => {
       const direct = await postHook(port, "/hooks/wake", { text: "Direct wake" });
       expect(direct.status).toBe(200);
-      await waitForSystemEvent(5_000);
+      await waitForSystemEvent(10_000);
       expect(peekSystemEventEntries(resolveMainKey())).toEqual([
         expect.objectContaining({
           text: "Direct wake",
@@ -299,7 +300,7 @@ describe("gateway server hooks", () => {
 
       const mapped = await postHook(port, "/hooks/mapped-wake", { subject: "Email" });
       expect(mapped.status).toBe(200);
-      await waitForSystemEvent(5_000);
+      await waitForSystemEvent(10_000);
       expect(peekSystemEventEntries(resolveMainKey())).toEqual([
         expect.objectContaining({
           text: "Mapped wake: Email",

@@ -771,6 +771,10 @@
       "types": "./dist/plugin-sdk/matrix-thread-bindings.d.ts",
       "default": "./dist/plugin-sdk/matrix-thread-bindings.js"
     },
+    "./plugin-sdk/qa-runtime": {
+      "types": "./dist/plugin-sdk/qa-runtime.d.ts",
+      "default": "./dist/plugin-sdk/qa-runtime.js"
+    },
     "./plugin-sdk/qa-runner-runtime": {
       "types": "./dist/plugin-sdk/qa-runner-runtime.d.ts",
       "default": "./dist/plugin-sdk/qa-runner-runtime.js"
@@ -1144,6 +1148,15 @@
     "check:madge-import-cycles": "node --import tsx scripts/check-madge-import-cycles.ts",
     "check:no-conflict-markers": "node scripts/check-no-conflict-markers.mjs",
     "check:static-import-sccs": "pnpm check:madge-import-cycles",
+    "clawmodeler:check": "bash scripts/clawmodeler/check-packaging.sh",
+    "clawmodeler:engine": "python3 -m clawmodeler_engine",
+    "clawmodeler:sidecar:build": "pnpm --dir packages/clawmodeler-desktop sidecar:build",
+    "clawmodeler:tauri:build": "pnpm --dir packages/clawmodeler-desktop tauri:build",
+    "clawmodeler:tauri:dev": "pnpm --dir packages/clawmodeler-desktop tauri:dev",
+    "clawmodeler:test": "python3 -m unittest discover -s test -p 'clawmodeler_engine_test.py'",
+    "clawmodeler:ui:build": "pnpm --dir packages/clawmodeler-desktop build",
+    "clawmodeler:ui:dev": "pnpm --dir packages/clawmodeler-desktop dev",
+    "clawmodeler:ui:test": "pnpm --dir packages/clawmodeler-desktop test",
     "codex-app-server:protocol:check": "node --import tsx scripts/check-codex-app-server-protocol.ts",
     "config:channels:check": "node --import tsx scripts/generate-bundled-channel-config-metadata.ts --check",
     "config:channels:gen": "node --import tsx scripts/generate-bundled-channel-config-metadata.ts --write",
@@ -1410,6 +1423,7 @@
     "discord-api-types": "^0.38.45",
     "dotenv": "^17.4.1",
     "express": "^5.2.1",
+    "fake-indexeddb": "^6.2.5",
     "file-type": "22.0.1",
     "gaxios": "7.1.4",
     "google-auth-library": "^10.6.2",
@@ -1425,6 +1439,7 @@
     "markdown-it": "14.1.1",
     "matrix-js-sdk": "41.3.0",
     "mpg123-decoder": "^1.0.3",
+    "music-metadata": "^11.12.3",
     "node-edge-tts": "^1.2.10",
     "nostr-tools": "^2.23.3",
     "openai": "^6.34.0",

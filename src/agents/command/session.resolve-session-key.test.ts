@@ -7,19 +7,37 @@ const hoisted = vi.hoisted(() => ({
   listAgentIdsMock: vi.fn<() => string[]>(),
 }));
 
-vi.mock("../../config/sessions/store-load.js", () => ({
-  loadSessionStore: (storePath: string) => hoisted.loadSessionStoreMock(storePath),
-}));
+vi.mock("../../config/sessions/main-session.js", async () => {
+  const actual = await vi.importActual<typeof import("../../config/sessions/main-session.js")>(
+    "../../config/sessions/main-session.js",
+  );
+  return {
+    ...actual,
+    resolveAgentIdFromSessionKey: () => "main",
+    resolveExplicitAgentSessionKey: () => undefined,
+  };
+});
 
-vi.mock("../../config/sessions/paths.js", () => ({
-  resolveStorePath: (_store?: string, params?: { agentId?: string }) =>
-    `/stores/${params?.agentId ?? "main"}.json`,
-}));
+vi.mock("../../config/sessions/paths.js", async () => {
+  const actual = await vi.importActual<typeof import("../../config/sessions/paths.js")>(
+    "../../config/sessions/paths.js",
+  );
+  return {
+    ...actual,
+    resolveStorePath: (_store?: string, params?: { agentId?: string }) =>
+      `/stores/${params?.agentId ?? "main"}.json`,
+  };
+});
 
-vi.mock("../../config/sessions/main-session.js", () => ({
-  resolveAgentIdFromSessionKey: () => "main",
-  resolveExplicitAgentSessionKey: () => undefined,
-}));
+vi.mock("../../config/sessions/store-load.js", async () => {
+  const actual = await vi.importActual<typeof import("../../config/sessions/store-load.js")>(
+    "../../config/sessions/store-load.js",
+  );
+  return {
+    ...actual,
+    loadSessionStore: (storePath: string) => hoisted.loadSessionStoreMock(storePath),
+  };
+});
 
 vi.mock("../agent-scope.js", () => ({
   listAgentIds: () => hoisted.listAgentIdsMock(),

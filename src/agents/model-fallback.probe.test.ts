@@ -11,10 +11,6 @@ vi.mock("./auth-profiles/store.js", () => ({
   loadAuthProfileStoreForRuntime: vi.fn(),
 }));
 
-vi.mock("./auth-profiles/source-check.js", () => ({
-  hasAnyAuthProfileStoreSource: vi.fn(),
-}));
-
 vi.mock("./auth-profiles/usage.js", () => ({
   getSoonestCooldownExpiry: vi.fn(),
   isProfileInCooldown: vi.fn(),
@@ -54,6 +50,9 @@ let mockedResolveProfilesUnavailableReason: ReturnType<
 let mockedResolveAuthProfileOrder: ReturnType<
   typeof vi.mocked<AuthProfilesOrderModule["resolveAuthProfileOrder"]>
 >;
+let mockedLoadAuthProfileStoreForRuntime: ReturnType<
+  typeof vi.mocked<AuthProfilesStoreModule["loadAuthProfileStoreForRuntime"]>
+>;
 let runWithModelFallback: ModelFallbackModule["runWithModelFallback"];
 let _probeThrottleInternals: ModelFallbackModule["_probeThrottleInternals"];
 let registerLogTransport: LoggerModule["registerLogTransport"];
@@ -71,6 +70,9 @@ async function loadModelFallbackProbeModules() {
   const loggerModule = await import("../logging/logger.js");
   const modelFallbackModule = await import("./model-fallback.js");
   mockedEnsureAuthProfileStore = vi.mocked(authProfilesStoreModule.ensureAuthProfileStore);
+  mockedLoadAuthProfileStoreForRuntime = vi.mocked(
+    authProfilesStoreModule.loadAuthProfileStoreForRuntime,
+  );
   mockedHasAnyAuthProfileStoreSource = vi.mocked(
     authProfilesSourceCheckModule.hasAnyAuthProfileStoreSource,
   );
@@ -201,6 +203,7 @@ describe("runWithModelFallback – probe logic", () => {
     };
     mockedHasAnyAuthProfileStoreSource.mockReturnValue(true);
     mockedEnsureAuthProfileStore.mockReturnValue(fakeStore);
+    mockedLoadAuthProfileStoreForRuntime.mockReturnValue(fakeStore);
 
     // Default: resolveAuthProfileOrder returns profiles only for "openai" provider
     mockedResolveAuthProfileOrder.mockImplementation(({ provider }: { provider: string }) => {
