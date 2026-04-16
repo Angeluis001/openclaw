@@ -1405,6 +1405,13 @@ export function createPluginRegistry(registryParams: PluginRegistryParams) {
                 registerTypedHook(record, hookName, handler, opts, params.hookPolicy),
             }
           : {}),
+        // setup-runtime defers full channel/plugin surface until after listen, but HTTP webhook
+        // routes must still register onto the same registry the gateway HTTP server resolves.
+        ...(registrationMode === "setup-runtime"
+          ? {
+              registerHttpRoute: (routeParams) => registerHttpRoute(record, routeParams),
+            }
+          : {}),
         // Allow setup-only/setup-runtime paths to surface parse-time CLI metadata
         // without opting into the wider full-registration surface.
         registerCli: (registrar, opts) => registerCli(record, registrar, opts),

@@ -246,12 +246,11 @@ export async function createGatewayRuntimeState(params: {
     return {
       canvasHost,
       releasePluginRouteRegistry: () => {
-        // Releases both pinned HTTP-route and channel registries set at startup.
-        releasePinnedPluginHttpRouteRegistry(params.pluginRegistry);
-        // Release unconditionally (no registry arg): the channel pin may have
+        // Release both surfaces unconditionally (no registry arg): pins may have
         // been re-pinned to a deferred-reload registry that differs from the
         // original params.pluginRegistry, so an identity-guarded release would
         // be a no-op and leak the pin across in-process restarts.
+        releasePinnedPluginHttpRouteRegistry();
         releasePinnedPluginChannelRegistry();
       },
       httpServer,
@@ -274,7 +273,7 @@ export async function createGatewayRuntimeState(params: {
       toolEventRecipients,
     };
   } catch (err) {
-    releasePinnedPluginHttpRouteRegistry(params.pluginRegistry);
+    releasePinnedPluginHttpRouteRegistry();
     releasePinnedPluginChannelRegistry();
     throw err;
   }
