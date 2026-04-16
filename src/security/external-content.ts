@@ -1,13 +1,8 @@
 import { randomBytes } from "node:crypto";
-export {
-  isExternalHookSession,
-  mapHookExternalContentSource,
-  resolveHookExternalContentSource,
-  type HookExternalContentSource,
-} from "./external-content-source.js";
 import {
   mapHookExternalContentSource,
   resolveHookExternalContentSource,
+  type HookExternalContentSource,
 } from "./external-content-source.js";
 
 /**
@@ -350,10 +345,13 @@ export function buildSafeExternalPrompt(params: {
 }
 
 /**
- * Extracts the hook type from a session key.
+ * Extracts the hook type from a session key or explicit provenance.
  */
-export function getHookType(sessionKey: string): ExternalContentSource {
-  const source = resolveHookExternalContentSource(sessionKey);
+export function getHookType(
+  sessionKey: string,
+  explicitSource?: HookExternalContentSource,
+): ExternalContentSource {
+  const source = explicitSource ?? resolveHookExternalContentSource(sessionKey);
   return source ? mapHookExternalContentSource(source) : "unknown";
 }
 

@@ -179,12 +179,13 @@ export async function sessionsCommand(
       activeMinutes: activeMinutes ?? null,
       sessions: await Promise.all(
         rows.map(async (r) => {
-          const model = resolveSessionDisplayModel(cfg, r);
+          const model = resolveSessionDisplayModel(cfg, r, displayDefaults);
+          const freshTotal = resolveFreshSessionTotalTokens(r);
           return {
             ...r,
-            totalTokens: resolveFreshSessionTotalTokens(r) ?? null,
+            totalTokens: freshTotal ?? r.totalTokensEstimate ?? null,
             totalTokensFresh:
-              typeof r.totalTokens === "number" ? r.totalTokensFresh !== false : false,
+              r.totalTokensFresh ?? (typeof r.totalTokens === "number" && r.totalTokens >= 0),
             contextTokens:
               r.contextTokens ??
               configuredContextTokens ??
@@ -230,13 +231,13 @@ export async function sessionsCommand(
   runtime.log(rich ? theme.heading(header) : header);
 
   for (const row of rows) {
-    const model = resolveSessionDisplayModel(cfg, row);
+    const model = resolveSessionDisplayModel(cfg, row, displayDefaults);
     const contextTokens =
       row.contextTokens ??
       configuredContextTokens ??
       (await lookupContextTokensForDisplay(model)) ??
       configContextTokens;
-    const total = resolveFreshSessionTotalTokens(row);
+    const total = resolveFreshSessionTotalTokens(row) ?? row.totalTokensEstimate;
 
     const line = [
       ...(showAgentColumn
