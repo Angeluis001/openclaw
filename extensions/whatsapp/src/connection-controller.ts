@@ -1,4 +1,3 @@
-import { DisconnectReason, type WASocket } from "@whiskeysockets/baileys";
 import { info } from "openclaw/plugin-sdk/runtime-env";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime-env";
 import {
@@ -8,15 +7,13 @@ import {
 import type { ActiveWebListener, WebListenerCloseReason } from "./inbound/types.js";
 import { computeBackoff, sleepWithAbort, type ReconnectPolicy } from "./reconnect.js";
 import {
-  createWaSocket,
   formatError,
   getStatusCode,
   logoutWeb,
   waitForCredsSaveQueueWithTimeout,
-  waitForWaConnection,
 } from "./session.js";
 
-const LOGGED_OUT_STATUS = DisconnectReason?.loggedOut ?? 401;
+const LOGGED_OUT_STATUS = 401;
 const WHATSAPP_LOGIN_RESTART_MESSAGE =
   "WhatsApp asked for a restart after pairing (code 515); waiting for creds to save…";
 export const WHATSAPP_LOGGED_OUT_RELINK_MESSAGE =
@@ -36,7 +33,7 @@ export type ManagedWhatsAppListener = ActiveWebListener & {
 export type WhatsAppLiveConnection = {
   connectionId: string;
   startedAt: number;
-  sock: WASocket;
+  sock: WaSocket;
   listener: ManagedWhatsAppListener;
   heartbeat: TimerHandle | null;
   watchdogTimer: TimerHandle | null;
@@ -79,7 +76,7 @@ function createNeverResolvePromise<T>(): Promise<T> {
 
 function createLiveConnection(params: {
   connectionId: string;
-  sock: WASocket;
+  sock: WaSocket;
   listener: ManagedWhatsAppListener;
 }): WhatsAppLiveConnection {
   let closeResolved = false;
@@ -132,22 +129,25 @@ export type WhatsAppLoginWaitResult =
       outcome: "connected";
       restarted: boolean;
       sock: WaSocket;
+      closeSocket: () => void;
     }
   | {
       outcome: "logged-out";
       message: string;
       statusCode: number;
       error: unknown;
+      closeSocket: () => void;
     }
   | {
       outcome: "failed";
       message: string;
       statusCode?: number;
       error: unknown;
+      closeSocket: () => void;
     };
 
 export async function waitForWhatsAppLoginResult(params: {
-  sock: WaSocket;
+  sock?: WaSocket;
   authDir: string;
   isLegacyAuthDir: boolean;
   verbose: boolean;
@@ -156,9 +156,20 @@ export async function waitForWhatsAppLoginResult(params: {
   createSocket?: typeof createWaSocket;
   onSocketReplaced?: (sock: WaSocket) => void;
 }): Promise<WhatsAppLoginWaitResult> {
-  const wait = params.waitForConnection ?? waitForWaConnection;
-  const createSocket = params.createSocket ?? createWaSocket;
-  let currentSock = params.sock;
+  const { waitForWaConnection: _waitDefault, createWaSocket: _createDefault } = await import(
+    "./session.js",
+  );
+  const wait = params.waitForConnection ?? _waitDefault;
+  const createSocket = params.createSocket ?? _createDefault;
+
+  // Track sockets so closeSocket can clean up all of them.
+  const sockets: WaSocket[] = [];
+  const addSocket = (sock: WaSocket) => sockets.push(sock);
+  const closeAll = () => sockets.forEach((s) => closeWaSocketSoon(s));
+
+  let currentSock = params.sock ?? (await createSocket(true, params.verbose, { authDir: params.authDir }));
+  addSocket(currentSock);
+
   let restarted = false;
 
   while (true) {
@@ -168,6 +179,7 @@ export async function waitForWhatsAppLoginResult(params: {
         outcome: "connected",
         restarted,
         sock: currentSock,
+        closeSocket: closeAll,
       };
     } catch (err) {
       const statusCode = getStatusCode(err);
@@ -180,6 +192,7 @@ export async function waitForWhatsAppLoginResult(params: {
           currentSock = await createSocket(false, params.verbose, {
             authDir: params.authDir,
           });
+          addSocket(currentSock);
           params.onSocketReplaced?.(currentSock);
           continue;
         } catch (createErr) {
@@ -188,6 +201,7 @@ export async function waitForWhatsAppLoginResult(params: {
             message: formatError(createErr),
             statusCode: getStatusCode(createErr),
             error: createErr,
+            closeSocket: closeAll,
           };
         }
       }
@@ -203,6 +217,7 @@ export async function waitForWhatsAppLoginResult(params: {
           message: WHATSAPP_LOGGED_OUT_RELINK_MESSAGE,
           statusCode: LOGGED_OUT_STATUS,
           error: err,
+          closeSocket: closeAll,
         };
       }
 
@@ -211,6 +226,7 @@ export async function waitForWhatsAppLoginResult(params: {
         message: formatError(err),
         statusCode,
         error: err,
+        closeSocket: closeAll,
       };
     }
   }
@@ -219,7 +235,7 @@ export async function waitForWhatsAppLoginResult(params: {
 export class WhatsAppConnectionController {
   readonly accountId: string;
   readonly authDir: string;
-  readonly socketRef: { current: WASocket | null };
+  readonly socketRef: { current: WaSocket | null };
 
   private readonly reconnectPolicy: ReconnectPolicy;
   private readonly heartbeatSeconds: number;
@@ -334,12 +350,13 @@ export class WhatsAppConnectionController {
   async openConnection(params: {
     connectionId: string;
     createListener: (context: {
-      sock: WASocket;
+      sock: WaSocket;
       connection: WhatsAppLiveConnection;
     }) => Promise<ManagedWhatsAppListener>;
     onHeartbeat?: (snapshot: WhatsAppConnectionSnapshot) => void;
     onWatchdogTimeout?: (snapshot: WhatsAppConnectionSnapshot) => void;
   }): Promise<WhatsAppLiveConnection> {
+    const { createWaSocket, waitForWaConnection } = await import("./session.js");
     if (this.current) {
       await this.closeCurrentConnection();
     }

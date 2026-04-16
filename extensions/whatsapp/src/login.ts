@@ -3,34 +3,66 @@ import { loadConfig } from "openclaw/plugin-sdk/config-runtime";
 import { danger, success } from "openclaw/plugin-sdk/runtime-env";
 import { defaultRuntime, type RuntimeEnv } from "openclaw/plugin-sdk/runtime-env";
 import { logInfo } from "openclaw/plugin-sdk/text-runtime";
+import type { createWaSocket, waitForWaConnection } from "./session.js";
 import { resolveWhatsAppAccount } from "./accounts.js";
-import { closeWaSocketSoon, waitForWhatsAppLoginResult } from "./connection-controller.js";
-import { createWaSocket, waitForWaConnection } from "./session.js";
+import { waitForWhatsAppLoginResult } from "./connection-controller.js";
+
+type LoginSocketFactory = typeof createWaSocket;
+type LoginWaiter = typeof waitForWaConnection;
+
+function resolveLoginWebArgs(
+  arg2?: RuntimeEnv | LoginWaiter,
+  arg3?: RuntimeEnv | string,
+  arg4?: string | LoginSocketFactory,
+  arg5?: LoginSocketFactory,
+) {
+  if (typeof arg2 === "function") {
+    return {
+      runtime: (arg3 as RuntimeEnv | undefined) ?? defaultRuntime,
+      accountId: typeof arg4 === "string" ? arg4 : undefined,
+      waitForConnection: arg2,
+      createSocket: arg5 as LoginSocketFactory | undefined,
+    };
+  }
+  return {
+    runtime: arg2 ?? defaultRuntime,
+    accountId: typeof arg3 === "string" ? arg3 : undefined,
+    waitForConnection: undefined,
+    createSocket:
+      typeof arg4 === "function"
+        ? (arg4 as LoginSocketFactory)
+        : (arg5 as LoginSocketFactory | undefined),
+  };
+}
 
 export async function loginWeb(
   verbose: boolean,
-  waitForConnection?: typeof waitForWaConnection,
-  runtime: RuntimeEnv = defaultRuntime,
-  accountId?: string,
+  arg2?: RuntimeEnv | LoginWaiter,
+  arg3?: RuntimeEnv | string,
+  arg4?: string | LoginSocketFactory,
+  arg5?: LoginSocketFactory,
 ) {
+  const { runtime, accountId, waitForConnection, createSocket } = resolveLoginWebArgs(
+    arg2,
+    arg3,
+    arg4,
+    arg5,
+  );
   const cfg = loadConfig();
   const account = resolveWhatsAppAccount({ cfg, accountId });
-  let sock = await createWaSocket(true, verbose, {
-    authDir: account.authDir,
-  });
   logInfo("Waiting for WhatsApp connection...", runtime);
+  const result = await waitForWhatsAppLoginResult({
+    authDir: account.authDir,
+    isLegacyAuthDir: account.isLegacyAuthDir,
+    verbose,
+    runtime,
+    waitForConnection,
+    createSocket: createSocket ?? (async () => {
+      const { createWaSocket: _c } = await import("./session.js");
+      return _c(true, verbose, { authDir: account.authDir });
+    }),
+  });
   try {
-    const result = await waitForWhatsAppLoginResult({
-      sock,
-      authDir: account.authDir,
-      isLegacyAuthDir: account.isLegacyAuthDir,
-      verbose,
-      runtime,
-      waitForConnection,
-      onSocketReplaced: (replacementSock) => {
-        sock = replacementSock;
-      },
-    });
     if (result.outcome === "connected") {
       console.log(
         success(
@@ -56,7 +88,6 @@ export async function loginWeb(
     console.error(danger(`WhatsApp Web connection ended before fully opening. ${result.message}`));
     throw new Error(result.message, { cause: result.error });
   } finally {
-    // Let Baileys flush any final events before closing the socket.
-    closeWaSocketSoon(sock);
+    result.closeSocket();
   }
 }
